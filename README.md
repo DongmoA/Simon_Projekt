@@ -1,0 +1,1 @@
+# Project Basic Template - GEN1002 Informatik-Projekt - SoSe25
