@@ -1,78 +1,74 @@
-document
-  .getElementById("open-webcontroller")
-  .addEventListener("click", function () {
-    window.open(
-      "./controller/controller.html",
-      "Webcontroller",
-      "resizable,height=600,width=550"
-    );
+const backendUrl = 'http://localhost:8080';
+
+// ----------- FORMULAIRE D'INSCRIPTION --------------
+const registerForm = document.getElementById("registerForm");
+if (registerForm) {
+  registerForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const username = form.username.value.trim();
+    const password = form.password.value.trim();
+
+    if (!username || !password) {
+      return alert("Les deux champs sont obligatoires.");
+    }
+
+    try {
+      const res = await fetch(`${backendUrl}/register`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ username, password })
+      });
+
+      const data = await res.json();
+      if (res.ok && data.status === "inscription réussie") {
+        alert("Inscription réussie ! Tu peux maintenant te connecter.");
+        window.location.href = "index.html";
+      } else {
+        alert("Erreur lors de l'inscription : " + (data.error || res.statusText));
+      }
+    } catch (err) {
+      console.error(err);
+      alert("Erreur réseau lors de l'inscription.");
+    }
   });
+}
 
-document
-  .getElementById("create-form")
-  .addEventListener("submit", function (event) {
-    event.preventDefault();
-    const message = document.getElementById("create-message").value;
+// ----------- FORMULAIRE DE CONNEXION --------------
+const loginForm = document.getElementById("loginForm");
+if (loginForm) {
+  loginForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const username = form.username.value.trim();
+    const password = form.password.value.trim();
 
-    fetch("/api/objects", {
-      method: "POST",
-      headers: {
-        "Content-Type": "text/plain",
-      },
-      body: message,
-    })
-      .then((response) => response.text())
-      .then((data) => alert(data))
-      .catch((error) => console.error("Error:", error));
+    if (!username || !password) {
+      return alert("Les deux champs sont obligatoires.");
+    }
+
+    try {
+      const res = await fetch(`${backendUrl}/login`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ username, password })
+      });
+
+      const data = await res.json();
+      if (res.ok && data.status === "success" && data.userId) {
+        localStorage.setItem("userId", data.userId.toString());
+        alert("Connexion réussie !");
+        window.location.href = "album.html";
+      } else {
+        alert("Échec de la connexion : " + (data.error || "Identifiants incorrects"));
+      }
+    } catch (err) {
+      console.error(err);
+      alert("Erreur réseau lors de la connexion.");
+    }
   });
-
-document
-  .getElementById("update-form")
-  .addEventListener("submit", function (event) {
-    event.preventDefault();
-    const id = document.getElementById("update-id").value;
-    const message = document.getElementById("update-message").value;
-
-    fetch(`/api/objects/${id}`, {
-      method: "PUT",
-      headers: {
-        "Content-Type": "text/plain",
-      },
-      body: message,
-    })
-      .then((response) => response.text())
-      .then((data) => alert(data))
-      .catch((error) => console.error("Error:", error));
-  });
-
-document
-  .getElementById("delete-form")
-  .addEventListener("submit", function (event) {
-    event.preventDefault();
-    const id = document.getElementById("delete-id").value;
-
-    fetch(`/api/objects/${id}`, {
-      method: "DELETE",
-    })
-      .then((response) => response.text())
-      .then((data) => alert(data))
-      .catch((error) => console.error("Error:", error));
-  });
-
-document
-  .getElementById("fetch-objects")
-  .addEventListener("click", function () {
-    fetch("/api/objects")
-      .then((response) => response.json())
-      .then((data) => {
-        const objectsList = document.getElementById("objects-list");
-        objectsList.innerHTML = "";
-        data.forEach((object) => {
-          const listItem = document.createElement("li");
-          listItem.className = "list-group-item";
-          listItem.textContent = `ID: ${object.id}, Message: ${object.message}, Created At: ${object.created_at}`;
-          objectsList.appendChild(listItem);
-        });
-      })
-      .catch((error) => console.error("Error:", error));
-  });
+}
