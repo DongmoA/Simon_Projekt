@@ -1,12 +1,16 @@
 package com.example.database;
 
+import org.mindrot.jbcrypt.BCrypt;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import io.vertx.core.Future;
 import io.vertx.core.Vertx;
 import io.vertx.core.json.JsonObject;
 import io.vertx.jdbcclient.JDBCPool;
 import io.vertx.sqlclient.PoolOptions;
+import io.vertx.sqlclient.Row;
+import io.vertx.sqlclient.Tuple;
 
 public class DatabaseClient {
 
@@ -71,4 +75,78 @@ public class DatabaseClient {
                 .onSuccess(rows -> logger.info("✅ Database connection test successful!"))
                 .onFailure(err -> logger.error("❌ Database connection test failed: {}", err.getMessage()));
     }
+
+
+
+    
+/**
+     * Registers a new user in the database after hashing the password.
+     * @param username The username.
+     * @param password The password (will be hashed).
+     * @return Future<Boolean> which is true if registration is successful, false otherwise (e.g., username already taken).
+     */
+    public static Future<Boolean> registerUser(String username, String password) {
+        // Hash the password before storing it
+        String hashedPassword = BCrypt.hashpw(password, BCrypt.gensalt());
+
+        // Check if the user already exists
+        return jdbcPool.preparedQuery("SELECT COUNT(*) FROM players WHERE username = ?")
+                .execute(Tuple.of(username))
+                .compose(countResult -> {
+                    if (countResult.iterator().next().getLong(0) > 0) {
+                        logger.warn("❌ Registration failed: Username '{}' already exists.", username);
+                        return Future.succeededFuture(false); // User already exists
+                    } else {
+                        // Insert the new user
+                        return jdbcPool.preparedQuery("INSERT INTO players (username, password) VALUES (?, ?)")
+                                .execute(Tuple.of(username, hashedPassword))
+                                .map(pgRowSet -> {
+                                    logger.info("✅ User '{}' registered successfully.", username);
+                                    return true;
+                                })
+                                .recover(e -> {
+                                    logger.error("❌ Error registering user '{}': {}", username, e.getMessage());
+                                    return Future.failedFuture(e);
+                                });
+                    }
+                })
+                .recover(e -> {
+                    logger.error("❌ Database query error during registration check for '{}': {}", username, e.getMessage());
+                    return Future.failedFuture(e);
+                });
+    }
+
+    /**
+     * Verifies a user's credentials.
+     * @param username The username.
+     * @param password The password provided by the user.
+     * @return Future<Boolean> which is true if the credentials are valid, false otherwise.
+     */
+    public static Future<Boolean> authenticateUser(String username, String password) {
+        return jdbcPool.preparedQuery("SELECT password FROM players WHERE username = ?")
+                .execute(Tuple.of(username))
+                .map(rows -> {
+                    if (rows.iterator().hasNext()) {
+                        Row row = rows.iterator().next();
+                        String storedHashedPassword = row.getString("password");
+                        // Compare the provided password with the stored hash
+                        if (BCrypt.checkpw(password, storedHashedPassword)) {
+                            logger.info("✅ User '{}' authenticated successfully.", username);
+                            return true;
+                        } else {
+                            logger.warn("❌ Authentication failed: Invalid password for user '{}'.", username);
+                            return false;
+                        }
+                    } else {
+                        logger.warn("❌ Authentication failed: User '{}' not found.", username);
+                        return false; // User not found
+                    }
+                })
+                .recover(e -> {
+                    logger.error("❌ Database query error during authentication for '{}': {}", username, e.getMessage());
+                    return Future.failedFuture(e);
+                });
+    }
+
+
 }
