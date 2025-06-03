@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simon Game - Dashboard</title>
+  <link rel="stylesheet" href="/frontend/SimonGame/styles/game.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div class="container">
+    <h1>Welcome, <span id="usernameDisplay">Player</span>!</h1>
+
+    <!-- Plateau de jeu -->
+    <div id="simon-board">
+      <div class="color-btn red" data-color="red"></div>
+      <div class="color-btn yellow" data-color="yellow"></div>
+      <div class="color-btn green" data-color="green"></div>
+      <div class="color-btn blue" data-color="blue"></div>
+    </div>
+
+    <!-- Informations sur le joueur -->
+    <div id="player-info">
+      <p><strong>Username:</strong> <span id="username">Player1</span></p>
+      <p><strong>Score:</strong> <span id="score">0</span></p>
+      <p><strong>Status:</strong> <span id="status">Press "Start Game" to play</span></p>
+    </div>
+
+    <!-- Contrôles du jeu -->
+    <div id="controls">
+      <button id="start-btn">Start Game</button>
+      <button id="reset-btn">Reset Game</button>
+      <button id="logout-btn">Logout</button>
+    </div>
+  </div>
+
+  <script src="/scripts/dashboard.js"></script>
+</body>
+</html>
