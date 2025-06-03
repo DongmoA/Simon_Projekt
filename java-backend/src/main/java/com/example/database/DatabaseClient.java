@@ -90,7 +90,7 @@ public class DatabaseClient {
         String hashedPassword = BCrypt.hashpw(password, BCrypt.gensalt());
 
         // Check if the user already exists
-        return jdbcPool.preparedQuery("SELECT COUNT(*) FROM players WHERE username = ?")
+        return jdbcPool.preparedQuery("SELECT COUNT(*) FROM Players WHERE username = ?")
                 .execute(Tuple.of(username))
                 .compose(countResult -> {
                     if (countResult.iterator().next().getLong(0) > 0) {
@@ -98,7 +98,7 @@ public class DatabaseClient {
                         return Future.succeededFuture(false); // User already exists
                     } else {
                         // Insert the new user
-                        return jdbcPool.preparedQuery("INSERT INTO players (username, password) VALUES (?, ?)")
+                        return jdbcPool.preparedQuery("INSERT INTO Players (username, password) VALUES (?, ?)")
                                 .execute(Tuple.of(username, hashedPassword))
                                 .map(pgRowSet -> {
                                     logger.info("✅ User '{}' registered successfully.", username);
@@ -123,7 +123,7 @@ public class DatabaseClient {
      * @return Future<Boolean> which is true if the credentials are valid, false otherwise.
      */
     public static Future<Boolean> authenticateUser(String username, String password) {
-        return jdbcPool.preparedQuery("SELECT password FROM players WHERE username = ?")
+        return jdbcPool.preparedQuery("SELECT password FROM Players WHERE username = ?")
                 .execute(Tuple.of(username))
                 .map(rows -> {
                     if (rows.iterator().hasNext()) {
