@@ -73,6 +73,8 @@ if (loginForm) {
         const data = await res.json();
         if (data.message && data.message.toLowerCase().includes("successful")) {
           alert("Login successful!");
+           // 🟢 Sauvegarde du username
+           localStorage.setItem("simonUsername", username);
           window.location.href = "/frontend/SimonGame/html/mode.html";
         } else {
           alert("Login failed: Incorrect username or password.");
