@@ -11,33 +11,56 @@ CREATE TABLE IF NOT EXISTS Players (
     password VARCHAR(255) NOT NULL 
 ) ;
 
-/*
-CREATE TABLE IF NOT EXISTS Controlers (
-    cid INT  PRIMARY KEY ,
-    name VARCHAR(150) UNIQUE ,
-    Typ VARCHAR(150) NOT NULL ,
-    Playersid INT REFERENCES ( Players) FOREIGN KEY 
-) ;
 
+-- TABLE: Controllers (web, rfid, button, etc.)
+CREATE TABLE IF NOT EXISTS controllers (
+    controller_id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(50) NOT NULL UNIQUE,        -- e.g., Webcontroller, RFID1, BTN1
+    type VARCHAR(50) NOT NULL                -- e.g., 'web', 'rfid', 'button'
+);
 
-CREATE TABLE IF NOT EXISTS  Parties_players(
-    gameid INT PRIMARY KEY ,
-    Partiesid INT PRIMARY KEY ,
-    gameid , Partiesid REFERENCES (Game , Players) FOREIGN KEY 
-    
-) ;
+-- TABLE: Link between Player and Controller
+CREATE TABLE IF NOT EXISTS player_controllers (
+    player_id INT PRIMARY KEY,
+    controller_id INT UNIQUE,                -- A controller can only be assigned to one player at a time
+    FOREIGN KEY (player_id) REFERENCES players(player_id),
+    FOREIGN KEY (controller_id) REFERENCES controllers(controller_id)
+);
 
+-- TABLE: Game sessions
+CREATE TABLE IF NOT EXISTS games (
+    game_id INT AUTO_INCREMENT PRIMARY KEY,
+    started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    ended_at TIMESTAMP NULL
+);
 
-CREATE TABLE IF NOT EXISTS Game (
-    gid INT AUTO_INCREMENT PRIMARY KEY ,
-    beginn_at DATE ,
-    end_at DATE ,
-   
-) ;
+-- TABLE: Players participating in games
+CREATE TABLE IF NOT EXISTS game_players (
+    game_id INT,
+    player_id INT,
+    score INT DEFAULT 0,
+    PRIMARY KEY (game_id, player_id),
+    FOREIGN KEY (game_id) REFERENCES games(game_id),
+    FOREIGN KEY (player_id) REFERENCES players(player_id)
+);
 
-CREATE TABLE IF NOT EXISTS Parties (
-    paid INT AUTO_INCREMENT PRIMARY KEY ,
-    int round , 
-    sequence VARCHAR (255) ,
-) ;
-*/
+-- TABLE: Rounds per game
+CREATE TABLE IF NOT EXISTS rounds (
+    round_id INT AUTO_INCREMENT PRIMARY KEY,
+    game_id INT,
+    round_number INT NOT NULL,
+    sequence VARCHAR(255) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (game_id) REFERENCES games(game_id)
+);
+
+-- TABLE: Round results per player
+CREATE TABLE IF NOT EXISTS round_results (
+    round_id INT,
+    player_id INT,
+    success BOOLEAN,
+    response_time_ms INT,
+    PRIMARY KEY (round_id, player_id),
+    FOREIGN KEY (round_id) REFERENCES rounds(round_id),
+    FOREIGN KEY (player_id) REFERENCES players(player_id)
+);
