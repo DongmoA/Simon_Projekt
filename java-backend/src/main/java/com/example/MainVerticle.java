@@ -6,6 +6,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.example.database.DatabaseClient;
+import com.example.game.GameService;
 import com.example.game.GameStateManager;
 import com.example.http.HttpController;
 import com.example.http.HttpServerVerticle;
@@ -29,9 +30,11 @@ public class MainVerticle extends AbstractVerticle {
 
         MqttVerticle mqtt = new MqttVerticle();
         HttpServerVerticle http = new HttpServerVerticle();
+        GameService gs = new GameService() ;
 
         vertx.deployVerticle(mqtt);
         vertx.deployVerticle(http);
+        vertx.deployVerticle(gs) ;
 
         setupHttpVerticle(http);
 

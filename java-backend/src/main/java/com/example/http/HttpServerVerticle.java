@@ -3,6 +3,7 @@ package com.example.http;
 import io.netty.handler.codec.mqtt.MqttQoS;
 import io.vertx.core.AbstractVerticle;
 import io.vertx.core.buffer.Buffer;
+import io.vertx.core.eventbus.EventBus;
 import io.vertx.ext.web.Router;
 import io.vertx.ext.web.handler.BodyHandler;
 import io.vertx.ext.web.handler.CorsHandler;
@@ -46,7 +47,7 @@ public class HttpServerVerticle extends AbstractVerticle {
 
          vertx.createHttpServer()
             .requestHandler(router)
-            .listen(8080, "0.0.0.0", http -> {
+            .listen(8080,  http -> {
                 if (http.succeeded()) {
                     logger.info("HTTP server started on port 8080");
                 } else {
@@ -132,13 +133,10 @@ public class HttpServerVerticle extends AbstractVerticle {
                 });
         });
 
-
-
-
-
-   
-     /* 
      
+         
+     
+
     MqttClientOptions options = new MqttClientOptions()
     .setClientId("simon-backend")
     .setUsername("your_mqtt_username")
@@ -183,7 +181,8 @@ public class HttpServerVerticle extends AbstractVerticle {
     } else {
         logger.error("❌ MQTT connection failed: {}", ar.cause().getMessage());
     }
-    });*/
+    });
 
     }
 }
+
