@@ -7,7 +7,7 @@ body {
   margin: 0;
   padding: 0;
   font-family: 'Orbitron', sans-serif; /* ou 'Minecraft' si tu l'actives */
-  background: linear-gradient(135deg, #141e30, #243b55);
+  background: linear-gradient(135deg, #832bac, #243b55);
   color: white;
   display: flex;
   justify-content: center;
@@ -48,7 +48,7 @@ h1 {
   border-radius: 15px;
   box-shadow: 0 0 10px #000 inset;
   cursor: pointer;
-  transition: filter 0.3s ease;
+  transition: filter 0.2s ease;
   border: 3px solid #222;
 }
 
@@ -60,8 +60,12 @@ h1 {
 .color-btn:active,
 .color-btn.active {
   filter: brightness(1.5);
+   transition: filter 0.002s;
+
   box-shadow: 0 0 30px white;
 }
+
+
 
 #controls {
   margin-top: 30px;

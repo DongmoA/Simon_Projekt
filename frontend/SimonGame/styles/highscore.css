@@ -1,0 +1,86 @@
+body {
+  margin: 0;
+  font-family: 'Orbitron', sans-serif;
+    background: linear-gradient(135deg, #832bac, #243b55);
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100vh;
+}
+
+.main-container {
+  width: 80%;
+  max-width: 900px;
+  background-color: rgba(0, 0, 0, 0.75);
+  border: 2px solid cyan;
+  border-radius: 20px;
+  padding: 30px;
+  box-shadow: 0 0 25px cyan;
+}
+
+.container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+h2 {
+  font-size: 2rem;
+  margin-bottom: 20px;
+  background: linear-gradient(45deg, cyan, magenta, yellow, lime);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  background-color: rgba(255, 255, 255, 0.05);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 0 15px #0ff4;
+}
+
+th, td {
+  padding: 12px 16px;
+  text-align: center;
+  border-bottom: 1px solid #555;
+}
+
+th {
+  background-color: #111;
+  color: cyan;
+  font-weight: bold;
+  font-size: 1rem;
+}
+
+td {
+  font-size: 0.95rem;
+}
+
+tr:nth-child(even) {
+  background-color: rgba(255, 255, 255, 0.03);
+}
+
+tr:hover {
+  background-color: rgba(0, 255, 255, 0.1);
+}
+
+button {
+  margin-top: 15px;
+  width: 200px;
+  padding: 12px;
+  font-size: 1rem;
+  border-radius: 10px;
+  border: none;
+  font-weight: bold;
+  background: linear-gradient(45deg, cyan, magenta, yellow, lime);
+  color: black;
+  cursor: pointer;
+  transition: 0.3s ease;
+}
+
+button:hover {
+  filter: brightness(1.2);
+}

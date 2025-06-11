@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Simon Game - Highscores</title>
+  <link rel="stylesheet" href="/frontend/SimonGame/styles/highscore.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div class="main-container">
+    <div class="container lobby-panel">
+      <h2>🏆 Highscores</h2>
+      <table id="highscoreTable">
+        <thead>
+          <tr>
+            <th>Rank</th>
+            <th style="width: 35%;">Name</th>
+            <th>Round</th>
+            <th>Total Move Time</th>
+          </tr>
+        </thead>
+        <tbody>
+          <!-- Highscore entries will go here -->
+          <!-- You can prefill example data or fill it via JS -->
+          <!-- Example row:
+          <tr>
+            <td>1</td>
+            <td>Player123</td>
+            <td>7</td>
+            <td>15.24s</td>
+          </tr>
+          -->
+        </tbody>
+      </table>
+      
+      <div class="button-row" style="display: flex; gap: 10px; margin-top: 20px;">
+        <button onclick="window.location.href='log.html'">🏠 Return to Lobby</button>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
