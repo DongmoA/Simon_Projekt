@@ -13,7 +13,7 @@ public class GameService extends AbstractVerticle  {
 
     // a Random object to generate random numbers
     Random random = new Random();
-    List<Integer> sequence = new ArrayList<>() ;
+   public  List<Integer> sequence = new ArrayList<>() ;
     public GameService () {
 
     }
@@ -40,8 +40,16 @@ public class GameService extends AbstractVerticle  {
      * green  -> 3
      */
    
+     public int mapColorToInt(String color) {
+           return switch (color.toLowerCase()) {
+             case "red" -> 0;
+             case "blue" -> 1;
+             case "yellow" -> 2;
+             case "green" -> 3;
+            default -> throw new IllegalArgumentException("Unknown color: " + color);
+           };
+    }
 
-    
      
     // sequence contains the generated colors during the game
 
@@ -52,8 +60,17 @@ public class GameService extends AbstractVerticle  {
         return sequence;
     }
 
+    public boolean  checkSequence( int Receivedsequence ,int index) {
+        if (sequence.get(index) == Receivedsequence) return true ; 
+
+       // if ( response == true && index = sequence.size()) // send to the backend the user has perfectly execute the sequence also ready to receive the next sequence 
+        return false;
+    }
+
      public void reset() {
         sequence.clear();
     }
+
+
 
 }

@@ -2,9 +2,11 @@ package com.example.http;
 
 import io.netty.handler.codec.mqtt.MqttQoS;
 import io.vertx.core.AbstractVerticle;
+import io.vertx.core.Vertx;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.eventbus.EventBus;
 import io.vertx.ext.web.Router;
+import io.vertx.ext.web.RoutingContext;
 import io.vertx.ext.web.handler.BodyHandler;
 import io.vertx.ext.web.handler.CorsHandler;
 import io.vertx.mqtt.MqttClient;
@@ -18,6 +20,7 @@ import org.slf4j.LoggerFactory;
 import com.example.game.GameService;
 import com.example.database.DatabaseClient;
 
+import java.util.List;
 import java.util.Set;
 
 public class HttpServerVerticle extends AbstractVerticle {
@@ -55,49 +58,76 @@ public class HttpServerVerticle extends AbstractVerticle {
                 }
             });
 
+        // configuration of mqtt 
+        configureMqttClient(vertx);
+
 
           // --- New Player Registration Route ---
-        router.post("/register").handler(ctx -> {
-            JsonObject body = ctx.body().asJsonObject();
-            // Validate request body: check for null or missing username/password
-            if (body == null || !body.containsKey("username") || !body.containsKey("password")) {
-                ctx.response()
-                   .setStatusCode(400) // Bad Request
-                   .end(new JsonObject().put("error", "Missing username or password").encode());
-                return;
-            }
+        router.post("/register").handler(this::handleUserRegistration);
 
-            String username = body.getString("username");
-            String password = body.getString("password");
-
-            // Attempt to register the user using the DatabaseClient
-            DatabaseClient.registerUser(username, password)
-                .onSuccess(registered -> {
-                    if (registered) {
-                        // User successfully registered
-                        ctx.response()
-                           .setStatusCode(201) // Created
-                           .end(new JsonObject().put("message", "User registered successfully").encode());
-                    } else {
-                        // Registration failed, likely due to username already existing
-                        ctx.response()
-                           .setStatusCode(409) // Conflict (username already exists)
-                           .end(new JsonObject().put("error", "Username already exists").encode());
-                    }
-                })
-                .onFailure(err -> {
-                    // Log the error and send a 500 Internal Server Error response
-                    logger.error("Error during registration for user '{}': {}", username, err.getMessage());
-                    ctx.response()
-                       .setStatusCode(500) // Internal Server Error
-                       .end(new JsonObject().put("error", "Failed to register user").encode());
-                });
-        });
-
-        
         // --- New Player Authentication Route ---
-        router.post("/login").handler(ctx -> {
-            JsonObject body = ctx.body().asJsonObject();
+        router.post("/login").handler(this:: handleUserLogin ) ;
+     
+
+    }
+
+
+    private void configureMqttClient(Vertx vertx) {
+    MqttClientOptions options = new MqttClientOptions()
+        .setClientId("simon-backend")
+        .setUsername("your_mqtt_username")
+        .setPassword("your_mqtt_password");
+
+    mqttClient = MqttClient.create(vertx, options);
+
+    mqttClient.connect(1883, "mosquitto", ar -> {
+        if (ar.succeeded()) {
+            logger.info("✅ Connected to MQTT broker");
+        } else {
+            logger.error("❌ MQTT connection failed: {}", ar.cause().getMessage());
+        }
+    });
+}
+
+
+
+
+    public  void handleUserRegistration(RoutingContext ctx) {
+        JsonObject body = ctx.body().asJsonObject();
+
+        if (body == null || !body.containsKey("username") || !body.containsKey("password")) {
+            ctx.response()
+               .setStatusCode(400)
+               .end(new JsonObject().put("error", "Missing username or password").encode());
+            return;
+        }
+
+        String username = body.getString("username");
+        String password = body.getString("password");
+
+        DatabaseClient.registerUser(username, password)
+            .onSuccess(registered -> {
+                if (registered) {
+                    ctx.response()
+                       .setStatusCode(201)
+                       .end(new JsonObject().put("message", "User registered successfully").encode());
+                } else {
+                    ctx.response()
+                       .setStatusCode(409)
+                       .end(new JsonObject().put("error", "Username already exists").encode());
+                }
+            })
+            .onFailure(err -> {
+                logger.error("Error during registration for user '{}': {}", username, err.getMessage());
+                ctx.response()
+                   .setStatusCode(500)
+                   .end(new JsonObject().put("error", "Failed to register user").encode());
+            });
+    }
+
+
+    public void handleUserLogin ( RoutingContext ctx) {
+     JsonObject body = ctx.body().asJsonObject();
             // Validate request body: check for null or missing username/password
             if (body == null || !body.containsKey("username") || !body.containsKey("password")) {
                 ctx.response()
@@ -131,58 +161,121 @@ public class HttpServerVerticle extends AbstractVerticle {
                        .setStatusCode(500) // Internal Server Error
                        .end(new JsonObject().put("error", "Failed to authenticate user").encode());
                 });
-        });
 
-     
-         
-     
-
-    MqttClientOptions options = new MqttClientOptions()
-    .setClientId("simon-backend")
-    .setUsername("your_mqtt_username")
-    .setPassword("your_mqtt_password");
-
-     mqttClient = MqttClient.create(vertx, options);
-
-     mqttClient.connect(1883, "mosquitto", ar -> {
-    if (ar.succeeded()) {
-        logger.info("✅ Connected to MQTT broker");
-
-        mqttClient.subscribe("simon/game/#", 1);
-
-        mqttClient.publishHandler(msg -> {
-            logger.info("📥 Received on {}: {}", msg.topicName(), msg.payload().toString());
-        });
+    }
 
     
-      // Timer périodique toutes les 5 secondes pour publier
-        long timerId = vertx.setPeriodic(5_000, id -> {
-            
-            var sequence = game.createSequence();
-            // Pour bien envoyer du JSON valide, utiliser JsonArray.encode()
-            String payload = new JsonArray(sequence).encode();
+    public void startGame () {
+            mqttClient.subscribe("simon/game/startGame", 1);
 
-            mqttClient.publish(
-                "simon/game/sequence",
-                Buffer.buffer(payload),
-                MqttQoS.AT_LEAST_ONCE,
-                false, false
-            );
 
-            logger.info("⏰ Published sequence: {}", payload);
-        });
+            mqttClient.publishHandler(msg -> {
+                logger.info("📥 Received on {}: {}", msg.topicName(), msg.payload().toString());
+                sendSequence(game.createSequence());
+            });
 
-        // Arrêt du timer après 1 minute (60 000 ms)
-        vertx.setTimer(60_000, id -> {
-            vertx.cancelTimer(timerId);
-            logger.info("⏹️ Stopped periodic publishing after 1 minute");
-        });
 
-    } else {
-        logger.error("❌ MQTT connection failed: {}", ar.cause().getMessage());
     }
+    
+   public void Receivesequence() {
+
+    mqttClient.subscribe("simon/game/ReciveSequence", 1);
+
+    mqttClient.publishHandler(msg -> {
+        try {
+            // String topic = msg.topicName();
+            String payloadStr = msg.payload().toString();
+
+            //logger.info("📥 Received on {}: {}", topic, payloadStr);
+
+            JsonObject payload = new JsonObject(payloadStr);
+            String color = payload.getString("color");
+            int index = payload.getInteger("index");
+
+            // Map the color to internal representation
+            int colorValue = game.mapColorToInt(color) ;
+
+            // Call the method to verify the sequence
+            boolean correct =  game.checkSequence(colorValue, index);
+
+            if (correct) {
+                logger.info("✅ Correct click at index {}", index);
+
+                if (index == game.sequence.size() ) {
+                    logger.info("🎉 Sequence completed");
+                    String message = "🎉 Sequence completed" ;
+                    sendStatus(message);
+                    sendSequence(game.createSequence());
+                    // Notify frontend or move to next round
+                }
+
+            } else {
+                logger.warn("❌ Incorrect click at index {}: expected {}, got {}", index, game.sequence.get(index), colorValue);
+                String message = "❌ Incorrect Sequence " ;
+                sendStatus(message);
+                game.reset();
+                // Reset or notify frontend of error
+            }
+
+        } catch (Exception e) {
+            logger.error("❌ Failed to process MQTT message: {}", e.getMessage());
+        }
     });
-
-    }
 }
 
+
+
+
+    public void sendSequence(List<Integer> sequence) {
+    if (mqttClient == null || !mqttClient.isConnected()) {
+        logger.warn("MQTT client is not connected. Cannot send sequence.");
+        return;
+    }
+
+    JsonObject payload = new JsonObject().put("sequence", sequence);
+
+    mqttClient.publish(
+        "simon/game/sendSequence",
+        Buffer.buffer(payload.encode()),
+        MqttQoS.AT_LEAST_ONCE,
+        false, // isDup
+        false, // isRetain
+        ar -> {
+            if (ar.succeeded()) {
+                logger.info("✅ Sequence sent: {}", payload.encode());
+            } else {
+                logger.error("❌ Failed to send sequence: {}", ar.cause().getMessage());
+            }
+        }
+    );
+}
+
+
+public void sendStatus (String message) {
+    
+    if (mqttClient == null || !mqttClient.isConnected()) {
+        logger.warn("MQTT client is not connected. Cannot send sequence.");
+        return;
+    }
+
+    JsonObject payload = new JsonObject().put("status", message);
+
+    mqttClient.publish(
+        "simon/game/sendStatus",
+        Buffer.buffer(payload.encode()),
+        MqttQoS.AT_LEAST_ONCE,
+        false, // isDup
+        false, // isRetain
+        ar -> {
+            if (ar.succeeded()) {
+                logger.info("✅ status sent: {}", payload.encode());
+            } else {
+                logger.error("❌ Failed to send the status: {}", ar.cause().getMessage());
+            }
+        }
+    );
+
+}
+
+    
+}
