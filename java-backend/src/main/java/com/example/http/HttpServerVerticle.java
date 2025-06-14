@@ -348,6 +348,9 @@ public class HttpServerVerticle extends AbstractVerticle {
         router.post("/login").handler(this::handleUserLogin);
     }
 
+
+
+
     private void configureMqttClient(Vertx vertx) {
         MqttClientOptions options = new MqttClientOptions()
             .setClientId("simon-backend")
@@ -377,7 +380,12 @@ public class HttpServerVerticle extends AbstractVerticle {
                                 int index = payload.getInteger("index");
 
                                 int colorValue = game.mapColorToInt(color);
-                                boolean correct = game.checkSequence(colorValue, index);
+                                boolean correct = false; 
+                                if ( index < game.sequence.size()) {
+                                correct = game.checkSequence(colorValue, index);
+                                } else {
+                                    logger.info("❌ Incorrect user input index");
+                                }
 
                                 if (correct) {
                                     logger.info("✅ Correct click at index {}", index);
@@ -396,6 +404,12 @@ public class HttpServerVerticle extends AbstractVerticle {
                             }
                             break;
 
+                         case "simon/game/resetGame":
+                            logger.info("📥 Game Reset triggered");
+                            game.reset();
+                            break;    
+                            
+
                         default:
                             logger.warn("📥 Received message on unknown topic: {}", topic);
                             break;
@@ -403,6 +417,7 @@ public class HttpServerVerticle extends AbstractVerticle {
                 });
 
                 mqttClient.subscribe("simon/game/startGame", 0);
+                mqttClient.subscribe("simon/game/resetGame", 0);
                 mqttClient.subscribe("simon/game/ReciveSequence", 0);
 
             } else {

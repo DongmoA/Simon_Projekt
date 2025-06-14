@@ -26,6 +26,9 @@ let startTime = null;
 let isGameRunning = false;
 
 const colorMap = ["red", "blue", "yellow", "green"];
+const tones = {
+        red: 261, yellow: 329, green: 392, blue: 523
+    };
 
 // MQTT client
 const client = mqtt.connect('ws://localhost:9001', {
@@ -93,6 +96,11 @@ client.on('message', (topic, message) => {
 
     if (topic === "simon/game/sendStatus") {
         updateStatus(payload.status);
+        if ( payload.status === "❌ Incorrect Sequence") {
+            alert("❌ impossible to continue the game . Please Click Reset Game and then Start Game") ;
+            updateStatus("❌ impossible to continue the game . Please Click Reset Game and then Start Game");
+            isGameRunning = false;
+        }
     }
 });
 
@@ -121,6 +129,7 @@ function startTimer() {
 }
 
 function resetTimer() {
+    console.log("resetTimer called") ;
     clearInterval(timerInterval);
     timerEl.innerText = '00.00s';
 }
@@ -129,18 +138,41 @@ function updateStatus(text) {
     statusEl.innerText = text;
 }
 
+function playToneForColor(frequency, duration = 300) {
+    const context = new (window.AudioContext || window.webkitAudioContext)();
+    const oscillator = context.createOscillator();
+    const gainNode = context.createGain();
+
+    oscillator.type = 'sine';
+    oscillator.frequency.value = frequency;
+    oscillator.connect(gainNode);
+    gainNode.connect(context.destination);
+
+    oscillator.start();
+    setTimeout(() => {
+        oscillator.stop();
+        context.close();
+    }, duration);
+}
+
+
 async function playSequence(sequence) {
+    await new Promise(r => setTimeout(r, 900));
+    
     for (const color of sequence) {
         const btn = document.querySelector(`.color-btn.${color}`);
-        if (!btn) continue;
+        if (btn ) {
         btn.classList.add('active');
-        playToneForColor(color);
-        await new Promise(r => setTimeout(r, 600));
+        const freq = tones[color] || 440 ;
+        playToneForColor(freq);
+        await new Promise(r => setTimeout(r, 400));
         btn.classList.remove('active');
-        await new Promise(r => setTimeout(r, 200));
+        await new Promise(r => setTimeout(r, 100));
+        }
     }
 }
 
+/*
 function playToneForColor(color) {
     const tones = {
         red: 261, yellow: 329, green: 392, blue: 523
@@ -158,17 +190,21 @@ function playToneForColor(color) {
         osc.stop();
         ctx.close();
     }, 300);
-}
+}*/
 
 // ✅ Effet visuel amélioré (boutons restent allumés brièvement)
 colorButtons.forEach(button => {
     button.addEventListener('click', () => {
-        if (!isGameRunning) return;
+        if (!isGameRunning) {
+            alert ( "game is not running") ;
+            return;
+        } 
 
         const color = button.getAttribute('data-color');
         sendAction(color);
         playerCurrentIndex++;
-        playToneForColor(color);
+        const freq = tones[color] || 440 ;
+        playToneForColor(freq);
 
         button.classList.add('active');
         setTimeout(() => {
@@ -179,6 +215,7 @@ colorButtons.forEach(button => {
 
 // START
 startBtn.addEventListener('click', () => {
+   // isGameRunning = true ;
     if (client.connected) {
         client.publish('simon/game/startGame', JSON.stringify({ start: true }));
         updateStatus("Démarrage de la partie...");
@@ -189,11 +226,13 @@ startBtn.addEventListener('click', () => {
 
 // RESET
 resetBtn.addEventListener('click', () => {
+    resetTimer();
     isGameRunning = false;
     playerCurrentIndex = 0;
     gameSequence = [];
     score = 0;
+    client.publish('simon/game/resetGame', JSON.stringify({ reset: true }));
     updateScore();
-    resetTimer();
+    //resetTimer();
     updateStatus("Jeu réinitialisé. Clique sur Start.");
 });
