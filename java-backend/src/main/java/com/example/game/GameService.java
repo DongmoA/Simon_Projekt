@@ -62,8 +62,6 @@ public class GameService extends AbstractVerticle  {
 
     public boolean  checkSequence( int Receivedsequence ,int index) {
         if (sequence.get(index) == Receivedsequence) return true ; 
-
-       // if ( response == true && index = sequence.size()) // send to the backend the user has perfectly execute the sequence also ready to receive the next sequence 
         return false;
     }
 
