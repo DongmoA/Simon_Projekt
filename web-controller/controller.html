@@ -12,6 +12,15 @@
       content="viewport-fit=cover, width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no"
     />
   </head>
+
+  <script src="/env.js"></script>
+  <script>
+    console.log("MQTT_BROKER_URL: ", window.__ENV__.MQTT_BROKER_URL);
+    console.log("MQTT_BROKER_PORT: ", window.__ENV__.MQTT_BROKER_PORT);
+    console.log("MQTT_USERNAME: ", window.__ENV__.MQTT_USERNAME);
+    console.log("MQTT_PASSWORD: ", window.__ENV__.MQTT_PASSWORD);
+    console.log("MQTT_MESSAGE_PREFIX: ", window.__ENV__.MQTT_MESSAGE_PREFIX);
+  </script>
   <body>
     <h1>Webcontroller <small id="controllerId">(id)</small></h1>
     <div class="lcd-display">

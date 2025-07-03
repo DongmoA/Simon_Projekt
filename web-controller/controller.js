@@ -2,6 +2,8 @@
 const controllerIdElement = document.getElementById('controllerId');
 const params = new URLSearchParams(window.location.search);
 let controllerId = params.get('id');
+let mqttMessagePrefix = window.__ENV__.MQTT_MESSAGE_PREFIX || 'simon/game/';
+
 
 // Generate controller id and append to URL if not given
 if (!controllerId) {
@@ -13,14 +15,14 @@ controllerIdElement.innerText = controllerId;
 
 // Connect to Mosquitto server, subscribe and receive messages on topic 'simon/game/#'
 // https://github.com/mqttjs/MQTT.js
-const client = mqtt.connect('ws://localhost:9001', {
-    username: 'your_mqtt_username',
-    password: 'your_mqtt_password'
+const client = mqtt.connect("ws://" + window.__ENV__.MQTT_BROKER_URL + ":" + window.__ENV__.MQTT_BROKER_PORT , {
+    username: window.__ENV__.MQTT_USERNAME,
+    password: window.__ENV__.MQTT_PASSWORD,
 });
 
 client.on('connect', () => {
     console.log('✅ Connected to MQTT broker');
-    client.subscribe('simon/game/#', err => {
+    client.subscribe(mqttMessagePrefix + 'simon/game/#', err => {
         if (err) console.error('❌ Subscribe Fehler:', err);
     });
 });
@@ -31,7 +33,7 @@ client.on('message', (topic, message) => {
 });
 
 function publishMessage(message) {
-    client.publish(`simon/game/start`, message);
+    client.publish(mqttMessagePrefix + 'simon/game/start', message);
 }
 
 function updateLCD(textLine1, textLine2, textLine3) {
