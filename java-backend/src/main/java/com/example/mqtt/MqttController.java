@@ -15,8 +15,9 @@ public class MqttController {
     private static final Logger logger = LoggerFactory.getLogger(MqttController.class);
     private final MqttService mqttService;
     private final MqttClient mqttClient;
-
     private final EventBus eventBus;
+
+    final String mqttMessagePrefix = System.getenv("MQTT_MESSAGE_PREFIX") != null ? System.getenv("MQTT_MESSAGE_PREFIX") : "test/";
 
     public MqttController(MqttClient mqttClient, Vertx vertx) {
         this.mqttClient = mqttClient;
@@ -54,19 +55,21 @@ public class MqttController {
             String topic = message.topicName();
 
             logger.info("Message received via Mqtt. Topic: {}, Payload: {}", topic, payload);
+            if (topic.equals(mqttMessagePrefix + "demo/hello_world")) {
+                this.eventBus.publish("mqtt.demo.message", payload);
+            } else if (topic.equals(mqttMessagePrefix + "output")) {
+                logger.info("Output message received: {}", payload.toString());
+            } else {
+                logger.info("Handler for topic: {} not implemented", topic);
 
-            switch (topic) {
-                case "demo/hello_world" ->
-                    this.eventBus.publish("mqtt.demo.message", payload);
-                default ->
-                    logger.info("Handler for topic: {} not implemented", topic);
             }
 
-        });
-
+         }
+        );
+       
         mqttClient.subscribe(Map.of(
-                "demo/hello_world", 0,
-                "test/output", 0
+                mqttMessagePrefix + "demo/hello_world", 0,
+                mqttMessagePrefix + "output", 0
         ));
 
     }

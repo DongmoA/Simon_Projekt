@@ -321,12 +321,12 @@ public class HttpServerVerticle extends AbstractVerticle {
         // Configure Router
         router.route().handler(BodyHandler.create());
 
-        // CORS Configuration
+       // CORS Configuration
         Set<String> allowedHeaders = Set.of(
             "x-requested-with",
             "Access-Control-Allow-Origin",
             "origin",
-            "Content-Type",
+             "Content-Type",
             "accept"
         );
         router.route().handler(CorsHandler.create().allowedHeaders(allowedHeaders));
