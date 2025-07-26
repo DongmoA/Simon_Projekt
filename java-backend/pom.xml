@@ -42,12 +42,14 @@
             <version>${vertx.version}</version>
         </dependency>
         <dependency>
+
        <groupId>org.mindrot</groupId>
        <artifactId>jbcrypt</artifactId>
        <version>0.4</version> 
        </dependency>
 
         <dependency>
+
             <groupId>io.vertx</groupId>
             <artifactId>vertx-sql-client</artifactId>
             <version>${vertx.version}</version>

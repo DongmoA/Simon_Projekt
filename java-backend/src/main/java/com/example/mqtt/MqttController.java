@@ -55,6 +55,7 @@ public class MqttController {
             String topic = message.topicName();
 
             logger.info("Message received via Mqtt. Topic: {}, Payload: {}", topic, payload);
+
             if (topic.equals(mqttMessagePrefix + "demo/hello_world")) {
                 this.eventBus.publish("mqtt.demo.message", payload);
             } else if (topic.equals(mqttMessagePrefix + "output")) {
@@ -64,9 +65,10 @@ public class MqttController {
 
             }
 
-         }
+        }
         );
-       
+
+
         mqttClient.subscribe(Map.of(
                 mqttMessagePrefix + "demo/hello_world", 0,
                 mqttMessagePrefix + "output", 0

@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS objects (
 );
 
 
+
 CREATE TABLE IF NOT EXISTS Players (
     PID INT AUTO_INCREMENT PRIMARY KEY ,
     username   VARCHAR(150) NOT NULL ,
@@ -64,3 +65,4 @@ CREATE TABLE IF NOT EXISTS round_results (
     FOREIGN KEY (round_id) REFERENCES rounds(round_id),
     FOREIGN KEY (player_id) REFERENCES players(player_id)
 );
+

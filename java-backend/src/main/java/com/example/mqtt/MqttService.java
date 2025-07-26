@@ -27,13 +27,16 @@ public class MqttService {
 
     public void publishGameStop() {
         JsonObject data = new JsonObject().put("action", "stop");
-        mqttClient.publish(mqttMessagePrefix + "simon/game/stop", data.toBuffer(), MqttQoS.AT_MOST_ONCE, false, false);        
+        mqttClient.publish(mqttMessagePrefix + "simon/game/stop", data.toBuffer(), MqttQoS.AT_MOST_ONCE, false, false);
+
         logger.info("📡 MQTT published game stop: {}", data);
     }
 
     public void publishObjectCreated(String name) {
         JsonObject data = new JsonObject().put("name", name);
-        mqttClient.publish(mqttMessagePrefix + "simon/game/object/created", data.toBuffer(), MqttQoS.AT_MOST_ONCE, false, false);        
+
+        mqttClient.publish(mqttMessagePrefix + "simon/game/object/created", data.toBuffer(), MqttQoS.AT_MOST_ONCE, false, false);
+
         logger.info("📡 MQTT published object created: {}", data);
     }
 

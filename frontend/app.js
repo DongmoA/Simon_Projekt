@@ -1,3 +1,4 @@
+
 const backendUrl = 'http://localhost:8080';
 
 // ----------- FORMULAIRE D'INSCRIPTION --------------

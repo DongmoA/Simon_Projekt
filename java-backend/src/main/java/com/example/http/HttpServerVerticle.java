@@ -1,5 +1,6 @@
 package com.example.http;
 
+
 import io.netty.handler.codec.mqtt.MqttQoS;
 import io.vertx.core.AbstractVerticle;
 import io.vertx.core.Vertx;
@@ -21,13 +22,16 @@ import com.example.game.GameService;
 import com.example.database.DatabaseClient;
 
 import java.util.List;
+
 import java.util.Set;
 
 public class HttpServerVerticle extends AbstractVerticle {
 
     private static final Logger logger = LoggerFactory.getLogger(HttpServerVerticle.class);
+
     private MqttClient mqttClient;
     GameService game = new GameService();
+
     public Router router = Router.router(vertx);
 
     @Override
@@ -35,12 +39,14 @@ public class HttpServerVerticle extends AbstractVerticle {
         // Configure Router
         router.route().handler(BodyHandler.create());
 
+
        // CORS Configuration
+
         Set<String> allowedHeaders = Set.of(
             "x-requested-with",
             "Access-Control-Allow-Origin",
             "origin",
-             "Content-Type",
+            "Content-Type",
             "accept"
         );
         router.route().handler(CorsHandler.create().allowedHeaders(allowedHeaders));
@@ -54,6 +60,7 @@ public class HttpServerVerticle extends AbstractVerticle {
                     logger.error("Failed to start HTTP server: {}", http.cause().getMessage());
                 }
             });
+
 
         configureMqttClient(vertx);
 
@@ -254,5 +261,6 @@ public class HttpServerVerticle extends AbstractVerticle {
         );
     }
 }
+
 
 
