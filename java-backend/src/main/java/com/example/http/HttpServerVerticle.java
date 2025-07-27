@@ -32,14 +32,14 @@ public class HttpServerVerticle extends AbstractVerticle {
     private MqttClient mqttClient;
     GameService game = new GameService();
 
-    public Router router = Router.router(vertx);
+    public Router router  ;
 
     @Override
     public void start() {
         // Configure Router
+        router = Router.router(vertx)  ; 
         router.route().handler(BodyHandler.create());
-
-
+       
        // CORS Configuration
 
         Set<String> allowedHeaders = Set.of(
