@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SIMON GAME - Anmelden</title>
+    <link rel="stylesheet" href="/frontend/css/minecraft-login.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+</head>
+<body>
+    <!-- Particules d'arrière-plan -->
+    <div class="particles-container">
+        <div class="particle red"></div>
+        <div class="particle green"></div>
+        <div class="particle blue"></div>
+        <div class="particle yellow"></div>
+        <div class="particle red"></div>
+        <div class="particle green"></div>
+        <div class="particle blue"></div>
+        <div class="particle yellow"></div>
+    </div>
+
+    <!-- Grille de fond style pixel -->
+    <div class="pixel-grid"></div>
+
+    <!-- Conteneur principal -->
+    <div class="game-container">
+        <!-- Header du jeu -->
+        <div class="game-header">
+            <div class="logo-container">
+                <!-- Logo Simon pixelisé -->
+                <div class="simon-board">
+                    <div class="simon-quarter red-quarter" data-color="red">
+                        <div class="quarter-inner">
+                            <span class="quarter-number">1</span>
+                        </div>
+                    </div>
+                    <div class="simon-quarter green-quarter" data-color="green">
+                        <div class="quarter-inner">
+                            <span class="quarter-number">2</span>
+                        </div>
+                    </div>
+                    <div class="simon-quarter blue-quarter" data-color="blue">
+                        <div class="quarter-inner">
+                            <span class="quarter-number">3</span>
+                        </div>
+                    </div>
+                    <div class="simon-quarter yellow-quarter" data-color="yellow">
+                        <div class="quarter-inner">
+                            <span class="quarter-number">4</span>
+                        </div>
+                    </div>
+                    <div class="simon-center">
+                        <div class="center-button">
+                            <span class="start-text">SIMON</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <h1 class="game-title">
+                    <span class="title-shadow">SIMON GAME</span>
+                    <span class="title-main">SIMON GAME</span>
+                </h1>
+                <p class="game-subtitle">DAS ULTIMATIVE GEDÄCHTNISSPIEL</p>
+            </div>
+        </div>
+
+        <!-- Conteneur de connexion -->
+        <div class="login-panel">
+            <div class="panel-header">
+                <h2 class="panel-title">PLAYER LOGIN</h2>
+                <div class="panel-decoration">
+                    <div class="deco-line"></div>
+                    <div class="deco-pixel"></div>
+                    <div class="deco-line"></div>
+                </div>
+            </div>
+
+            <form class="login-form" id="loginForm">
+                <div class="error-display" id="errorMessage">
+                    <div class="error-icon">⚠</div>
+                    <div class="error-text"></div>
+                </div>
+
+                <div class="input-block">
+                    <label for="username" class="input-label">BENUTZERNAME</label>
+                    <div class="input-container">
+                        <input type="text" id="username" name="username" class="game-input" required>
+                        <div class="input-border"></div>
+                    </div>
+                </div>
+
+                <div class="input-block">
+                    <label for="password" class="input-label">PASSWORT</label>
+                    <div class="input-container">
+                        <input type="password" id="password" name="password" class="game-input" required>
+                        <button type="button" class="password-eye" onclick="togglePassword()">
+                            <span class="eye-pixel">👁</span>
+                        </button>
+                        <div class="input-border"></div>
+                    </div>
+                </div>
+
+                <div class="options-row">
+                    <label class="checkbox-container">
+                        <input type="checkbox" id="rememberMe">
+                        <span class="checkbox-custom">
+                            <span class="checkbox-inner">✓</span>
+                        </span>
+                        <span class="checkbox-label">ANGEMELDET BLEIBEN</span>
+                    </label>
+                </div>
+
+                <button type="submit" class="game-button login-btn">
+                    <span class="btn-bg"></span>
+                    <span class="btn-content">
+                        <span class="btn-text">SPIEL STARTEN</span>
+                        <div class="btn-loader">
+                            <div class="loader-pixel"></div>
+                            <div class="loader-pixel"></div>
+                            <div class="loader-pixel"></div>
+                        </div>
+                    </span>
+                </button>
+            </form>
+
+            <div class="panel-footer">
+                <p class="register-prompt">
+                    NEUER SPIELER? 
+                    <a href="register2.html" class="register-link">KONTO ERSTELLEN</a>
+                </p>
+            </div>
+        </div>
+
+        <!-- Effets visuels -->
+        <div class="visual-effects">
+            <div class="glow-effect red-glow"></div>
+            <div class="glow-effect green-glow"></div>
+            <div class="glow-effect blue-glow"></div>
+            <div class="glow-effect yellow-glow"></div>
+        </div>
+    </div>
+
+    <!-- Sons et effets -->
+    <div class="game-audio">
+        <!-- Ici on pourra ajouter les effets sonores plus tard -->
+    </div>
+
+    <script src="/frontend/js/app.js"></script>
+    <script src="/frontend/js/login2.js"></script>
+</body>
+</html>

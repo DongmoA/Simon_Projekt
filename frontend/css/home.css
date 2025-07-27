@@ -1,0 +1,869 @@
+/* Variables Gaming */
+:root {
+    /* Couleurs Simon Gaming */
+    --simon-red: #FF3333;
+    --simon-green: #33FF33;
+    --simon-blue: #3333FF;
+    --simon-yellow: #FFFF33;
+    
+    /* Couleurs Gaming */
+    --bg-dark: #0a0a0a;
+    --bg-gray: #1a1a1a;
+    --panel-bg: #2a2a2a;
+    --panel-light: #3a3a3a;
+    --border-light: #4a4a4a;
+    --text-primary: #ffffff;
+    --text-secondary: #cccccc;
+    --text-muted: #888888;
+    --accent-cyan: #00ffff;
+    --accent-green: #00ff88;
+    --accent-orange: #ff8800;
+    
+    /* Fonts Gaming */
+    --font-pixel: 'Press Start 2P', monospace;
+    --font-tech: 'Orbitron', monospace;
+}
+
+/* Reset et base */
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: var(--font-tech);
+    background: linear-gradient(135deg, var(--bg-dark) 0%, #1a0a1a 50%, var(--bg-dark) 100%);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-primary);
+    overflow: hidden;
+    position: relative;
+    opacity: 0;
+    transition: opacity 1s ease;
+}
+
+body::before {
+    content: '';
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: 
+        radial-gradient(circle at 25% 25%, rgba(255, 51, 51, 0.1) 0%, transparent 50%),
+        radial-gradient(circle at 75% 25%, rgba(51, 255, 51, 0.1) 0%, transparent 50%),
+        radial-gradient(circle at 25% 75%, rgba(51, 51, 255, 0.1) 0%, transparent 50%),
+        radial-gradient(circle at 75% 75%, rgba(255, 255, 51, 0.1) 0%, transparent 50%);
+    z-index: -1;
+}
+
+body.loaded {
+    opacity: 1;
+}
+
+/* Background Gaming Effects - Style Minecraft Login */
+.gaming-background {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+    pointer-events: none;
+}
+
+/* Grille de pixels en arrière-plan comme Minecraft */
+.grid-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background-image: 
+        linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+    background-size: 20px 20px;
+    z-index: -1;
+    animation: gridPulse 4s ease-in-out infinite;
+}
+
+@keyframes gridPulse {
+    0%, 100% { opacity: 0.3; }
+    50% { opacity: 0.6; }
+}
+
+.grid-line {
+    display: none; /* On utilise la grille de pixels à la place */
+}
+
+/* Particules flottantes style Minecraft */
+.pixel-particles {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+}
+
+.particle {
+    position: absolute;
+    width: 8px;
+    height: 8px;
+    animation: particleFloat 6s linear infinite;
+}
+
+.particle:nth-child(1) {
+    top: 10%;
+    left: 5%;
+    background: var(--simon-red);
+    box-shadow: 0 0 10px var(--simon-red);
+    animation-delay: 0s;
+}
+
+.particle:nth-child(2) {
+    top: 20%;
+    right: 10%;
+    background: var(--simon-green);
+    box-shadow: 0 0 10px var(--simon-green);
+    animation-delay: 0.6s;
+}
+
+.particle:nth-child(3) {
+    top: 40%;
+    left: 15%;
+    background: var(--simon-blue);
+    box-shadow: 0 0 10px var(--simon-blue);
+    animation-delay: 1.2s;
+}
+
+.particle:nth-child(4) {
+    top: 60%;
+    right: 20%;
+    background: var(--simon-yellow);
+    box-shadow: 0 0 10px var(--simon-yellow);
+    animation-delay: 1.8s;
+}
+
+.particle:nth-child(5) {
+    top: 80%;
+    left: 10%;
+    background: var(--accent-cyan);
+    box-shadow: 0 0 10px var(--accent-cyan);
+    animation-delay: 2.4s;
+}
+
+.particle:nth-child(6) {
+    top: 90%;
+    right: 15%;
+    background: var(--accent-green);
+    box-shadow: 0 0 10px var(--accent-green);
+    animation-delay: 3s;
+}
+
+@keyframes particleFloat {
+    0% {
+        transform: translateY(0) scale(0);
+        opacity: 0;
+    }
+    10% {
+        opacity: 1;
+        transform: scale(1);
+    }
+    90% {
+        opacity: 1;
+    }
+    100% {
+        transform: translateY(-100vh) scale(0);
+        opacity: 0;
+    }
+}
+
+/* Formes flottantes style Minecraft */
+.gaming-background::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: 
+        radial-gradient(circle 100px at 20% 50%, rgba(255, 51, 51, 0.1), transparent),
+        radial-gradient(circle 120px at 80% 20%, rgba(51, 255, 51, 0.1), transparent),
+        radial-gradient(circle 80px at 60% 80%, rgba(51, 51, 255, 0.1), transparent),
+        radial-gradient(circle 90px at 30% 30%, rgba(255, 255, 51, 0.1), transparent);
+    animation: shapeFloat 12s ease-in-out infinite;
+}
+
+@keyframes shapeFloat {
+    0%, 100% {
+        transform: translateY(0px) rotate(0deg);
+        opacity: 0.7;
+    }
+    33% {
+        transform: translateY(-10px) rotate(120deg);
+        opacity: 1;
+    }
+    66% {
+        transform: translateY(5px) rotate(240deg);
+        opacity: 0.8;
+    }
+}
+
+/* Éléments décoratifs en mouvement - style Minecraft */
+.gaming-background::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: 
+        linear-gradient(45deg, transparent 48%, rgba(0, 255, 255, 0.1) 49%, rgba(0, 255, 255, 0.1) 51%, transparent 52%),
+        linear-gradient(-45deg, transparent 48%, rgba(255, 51, 51, 0.1) 49%, rgba(255, 51, 51, 0.1) 51%, transparent 52%);
+    background-size: 60px 60px, 80px 80px;
+    animation: patternMove 8s linear infinite;
+    opacity: 0.3;
+}
+
+@keyframes patternMove {
+    0% { 
+        background-position: 0 0, 0 0; 
+    }
+    100% { 
+        background-position: 60px 60px, -80px 80px; 
+    }
+}
+
+/* Conteneur principal */
+.home-container {
+    width: 100%;
+    max-width: 500px;
+    padding: 30px;
+    position: relative;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 40px;
+    animation: slideUp 1s ease-out;
+}
+
+@keyframes slideUp {
+    from {
+        opacity: 0;
+        transform: translateY(30px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* Logo Simon */
+.game-logo {
+    text-align: center;
+    margin-bottom: 20px;
+}
+
+.simon-mini {
+    width: 80px;
+    height: 80px;
+    margin: 0 auto 20px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 3px;
+    border-radius: 50%;
+    box-shadow: 0 0 20px rgba(0, 255, 255, 0.3);
+    animation: logoGlow 3s ease-in-out infinite;
+}
+
+.mini-quarter {
+    border-radius: 50%;
+    transition: all 0.3s ease;
+    cursor: pointer;
+}
+
+.mini-quarter.red {
+    background: linear-gradient(135deg, var(--simon-red), #cc0000);
+    border-top-left-radius: 40px;
+}
+
+.mini-quarter.green {
+    background: linear-gradient(135deg, var(--simon-green), #00cc00);
+    border-top-right-radius: 40px;
+}
+
+.mini-quarter.blue {
+    background: linear-gradient(135deg, var(--simon-blue), #0000cc);
+    border-bottom-left-radius: 40px;
+}
+
+.mini-quarter.yellow {
+    background: linear-gradient(135deg, var(--simon-yellow), #cccc00);
+    border-bottom-right-radius: 40px;
+}
+
+.mini-quarter:hover {
+    transform: scale(1.1);
+    box-shadow: 0 0 15px currentColor;
+}
+
+@keyframes logoGlow {
+    0%, 100% {
+        box-shadow: 0 0 20px rgba(0, 255, 255, 0.3);
+    }
+    50% {
+        box-shadow: 0 0 30px rgba(0, 255, 255, 0.6);
+    }
+}
+
+.logo-title {
+    font-family: var(--font-pixel);
+    font-size: 24px;
+    background: linear-gradient(45deg, var(--accent-cyan), #ffffff, var(--accent-cyan));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    text-shadow: 0 0 20px var(--accent-cyan);
+    animation: titlePulse 2s ease-in-out infinite;
+}
+
+@keyframes titlePulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.8; }
+}
+
+/* Section Profil Utilisateur */
+.user-profile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+}
+
+/* Avatar Container */
+.avatar-container {
+    position: relative;
+    width: 120px;
+    height: 120px;
+    cursor: pointer;
+    transition: all 0.4s ease;
+}
+
+.avatar-container:hover {
+    transform: scale(1.05);
+}
+
+.profile-avatar {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 4px solid var(--accent-cyan);
+    box-shadow: 0 0 25px rgba(0, 255, 255, 0.5);
+    transition: all 0.4s ease;
+}
+
+.avatar-border {
+    position: absolute;
+    top: -8px;
+    left: -8px;
+    right: -8px;
+    bottom: -8px;
+    border: 2px solid transparent;
+    border-radius: 50%;
+    background: linear-gradient(45deg, var(--simon-red), var(--simon-green), var(--simon-blue), var(--simon-yellow));
+    background-size: 400% 400%;
+    animation: borderRotate 4s linear infinite;
+    z-index: -1;
+}
+
+@keyframes borderRotate {
+    0% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+}
+
+.avatar-hover-effect {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.7);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+
+.avatar-container:hover .avatar-hover-effect {
+    opacity: 1;
+}
+
+.change-icon {
+    font-size: 24px;
+    animation: iconBounce 1s ease-in-out infinite;
+}
+
+@keyframes iconBounce {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.2); }
+}
+
+/* Section Username */
+.username-section {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+}
+
+.user-name {
+    font-family: var(--font-tech);
+    font-size: 24px;
+    color: var(--text-primary);
+    text-shadow: 0 0 10px var(--accent-cyan);
+    transition: all 0.3s ease;
+}
+
+.edit-name-btn {
+    background: var(--panel-bg);
+    border: 2px solid var(--accent-cyan);
+    border-radius: 8px;
+    padding: 8px 12px;
+    color: var(--accent-cyan);
+    cursor: pointer;
+    transition: all 0.3s ease;
+    font-size: 16px;
+}
+
+.edit-name-btn:hover {
+    background: var(--accent-cyan);
+    color: var(--bg-dark);
+    transform: scale(1.1);
+    box-shadow: 0 0 15px var(--accent-cyan);
+}
+
+/* Modes de jeu */
+.game-modes {
+    width: 100%;
+    text-align: center;
+}
+
+.modes-title {
+    font-family: var(--font-pixel);
+    font-size: 16px;
+    color: var(--accent-cyan);
+    margin-bottom: 30px;
+    text-shadow: 0 0 10px var(--accent-cyan);
+}
+
+.modes-container {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 25px;
+}
+
+.mode-card {
+    background: var(--panel-bg);
+    border: 3px solid var(--border-light);
+    border-radius: 15px;
+    padding: 30px 20px;
+    cursor: pointer;
+    transition: all 0.4s ease;
+    position: relative;
+    overflow: hidden;
+    text-align: center;
+}
+
+.mode-card:hover {
+    border-color: var(--accent-cyan);
+    transform: translateY(-5px);
+    box-shadow: 0 15px 30px rgba(0, 255, 255, 0.3);
+}
+
+.mode-card.solo-mode:hover {
+    border-color: var(--simon-red);
+    box-shadow: 0 15px 30px rgba(255, 51, 51, 0.3);
+}
+
+.mode-card.multiplayer-mode:hover {
+    border-color: var(--simon-green);
+    box-shadow: 0 15px 30px rgba(51, 255, 51, 0.3);
+}
+
+.mode-icon {
+    font-size: 48px;
+    margin-bottom: 15px;
+    display: block;
+    animation: iconFloat 3s ease-in-out infinite;
+}
+
+@keyframes iconFloat {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-5px); }
+}
+
+.mode-title {
+    font-family: var(--font-pixel);
+    font-size: 14px;
+    color: var(--text-primary);
+    margin-bottom: 10px;
+    text-shadow: 0 0 5px currentColor;
+}
+
+.mode-description {
+    font-family: var(--font-tech);
+    font-size: 12px;
+    color: var(--text-secondary);
+    line-height: 1.4;
+}
+
+.mode-glow {
+    position: absolute;
+    top: -2px;
+    left: -2px;
+    right: -2px;
+    bottom: -2px;
+    border-radius: 17px;
+    opacity: 0;
+    transition: opacity 0.4s ease;
+    z-index: -1;
+}
+
+.solo-mode .mode-glow {
+    background: linear-gradient(45deg, var(--simon-red), transparent, var(--simon-red));
+}
+
+.multiplayer-mode .mode-glow {
+    background: linear-gradient(45deg, var(--simon-green), transparent, var(--simon-green));
+}
+
+.mode-card:hover .mode-glow {
+    opacity: 0.3;
+    animation: glowPulse 2s ease-in-out infinite;
+}
+
+@keyframes glowPulse {
+    0%, 100% { opacity: 0.2; }
+    50% { opacity: 0.4; }
+}
+
+/* Section déconnexion */
+.logout-section {
+    margin-top: 20px;
+}
+
+.logout-btn {
+    background: var(--panel-bg);
+    border: 2px solid var(--accent-orange);
+    border-radius: 10px;
+    padding: 12px 25px;
+    color: var(--accent-orange);
+    cursor: pointer;
+    transition: all 0.3s ease;
+    font-family: var(--font-tech);
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.logout-btn:hover {
+    background: var(--accent-orange);
+    color: var(--bg-dark);
+    transform: translateY(-2px);
+    box-shadow: 0 5px 15px rgba(255, 136, 0, 0.4);
+}
+
+.logout-icon {
+    font-size: 16px;
+}
+
+/* Popups */
+.avatar-popup, .username-popup {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.8);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    opacity: 0;
+    visibility: hidden;
+    transition: all 0.3s ease;
+}
+
+.avatar-popup.show, .username-popup.show {
+    opacity: 1;
+    visibility: visible;
+}
+
+.popup-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    cursor: pointer;
+}
+
+.popup-container {
+    background: var(--panel-bg);
+    border: 3px solid var(--accent-cyan);
+    border-radius: 15px;
+    padding: 30px;
+    position: relative;
+    max-width: 500px;
+    width: 90%;
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
+    animation: popupSlide 0.3s ease-out;
+}
+
+.popup-container.small {
+    max-width: 350px;
+}
+
+@keyframes popupSlide {
+    from {
+        opacity: 0;
+        transform: scale(0.8) translateY(-20px);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+    }
+}
+
+.popup-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 25px;
+}
+
+.popup-header h3 {
+    font-family: var(--font-pixel);
+    font-size: 14px;
+    color: var(--accent-cyan);
+    text-shadow: 0 0 10px var(--accent-cyan);
+}
+
+.close-btn {
+    background: none;
+    border: none;
+    color: var(--text-secondary);
+    font-size: 24px;
+    cursor: pointer;
+    transition: color 0.3s ease;
+}
+
+.close-btn:hover {
+    color: var(--text-primary);
+}
+
+/* Grille d'avatars */
+.avatars-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 15px;
+    margin-bottom: 25px;
+}
+
+.avatar-option {
+    position: relative;
+    cursor: pointer;
+    border-radius: 50%;
+    overflow: hidden;
+    transition: all 0.3s ease;
+    border: 3px solid transparent;
+}
+
+.avatar-option img {
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    object-fit: cover;
+    transition: all 0.3s ease;
+}
+
+.avatar-option:hover {
+    border-color: var(--accent-cyan);
+    transform: scale(1.05);
+}
+
+.avatar-option.selected {
+    border-color: var(--simon-green);
+    box-shadow: 0 0 20px rgba(51, 255, 51, 0.5);
+}
+
+.selection-check {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: var(--simon-green);
+    color: white;
+    border-radius: 50%;
+    width: 24px;
+    height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    font-weight: bold;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+
+.avatar-option.selected .selection-check {
+    opacity: 1;
+}
+
+/* Username Edit */
+.username-edit {
+    margin-bottom: 25px;
+}
+
+.name-input {
+    width: 100%;
+    padding: 15px;
+    background: var(--bg-gray);
+    border: 2px solid var(--border-light);
+    border-radius: 8px;
+    color: var(--text-primary);
+    font-family: var(--font-tech);
+    font-size: 16px;
+    outline: none;
+    transition: border-color 0.3s ease;
+}
+
+.name-input:focus {
+    border-color: var(--accent-cyan);
+    box-shadow: 0 0 10px rgba(0, 255, 255, 0.3);
+}
+
+.name-rules {
+    margin-top: 10px;
+    font-size: 12px;
+    color: var(--text-muted);
+    text-align: center;
+}
+
+/* Footer des popups */
+.popup-footer {
+    display: flex;
+    justify-content: center;
+    gap: 15px;
+}
+
+.save-avatar-btn, .save-name-btn {
+    background: var(--simon-green);
+    border: none;
+    border-radius: 8px;
+    padding: 12px 25px;
+    color: white;
+    font-family: var(--font-tech);
+    font-size: 12px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+.save-avatar-btn:hover, .save-name-btn:hover {
+    background: var(--accent-green);
+    transform: translateY(-2px);
+    box-shadow: 0 5px 15px rgba(0, 255, 136, 0.4);
+}
+
+.cancel-btn {
+    background: var(--panel-light);
+    border: 2px solid var(--border-light);
+    border-radius: 8px;
+    padding: 10px 20px;
+    color: var(--text-secondary);
+    font-family: var(--font-tech);
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+.cancel-btn:hover {
+    border-color: var(--text-secondary);
+    color: var(--text-primary);
+}
+
+/* Responsive */
+@media (max-width: 480px) {
+    .home-container {
+        padding: 20px;
+        gap: 30px;
+    }
+    
+    .modes-container {
+        grid-template-columns: 1fr;
+        gap: 20px;
+    }
+    
+    .mode-card {
+        padding: 25px 15px;
+    }
+    
+    .logo-title {
+        font-size: 18px;
+    }
+    
+    .user-name {
+        font-size: 20px;
+    }
+    
+    .avatar-container {
+        width: 100px;
+        height: 100px;
+    }
+    
+    .avatars-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+    
+    .avatar-option img {
+        width: 70px;
+        height: 70px;
+    }
+    
+    .popup-container {
+        padding: 20px;
+        margin: 20px;
+    }
+}
+
+@media (max-width: 360px) {
+    .simon-mini {
+        width: 60px;
+        height: 60px;
+    }
+    
+    .logo-title {
+        font-size: 16px;
+    }
+    
+    .modes-title {
+        font-size: 14px;
+    }
+    
+    .mode-icon {
+        font-size: 36px;
+    }
+    
+    .username-section {
+        flex-direction: column;
+        gap: 10px;
+    }
+}

@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SIMON GAME - Registrierung</title>
+    <link rel="stylesheet" href="/frontend/css/register2.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+</head>
+<body>
+    <!-- Particules d'arrière-plan -->
+    <div class="particles-container">
+        <div class="particle red"></div>
+        <div class="particle green"></div>
+        <div class="particle blue"></div>
+        <div class="particle yellow"></div>
+        <div class="particle red"></div>
+        <div class="particle green"></div>
+        <div class="particle blue"></div>
+        <div class="particle yellow"></div>
+        <div class="particle red"></div>
+        <div class="particle green"></div>
+    </div>
+
+    <!-- Grille de fond style pixel -->
+    <div class="pixel-grid"></div>
+
+    <!-- Conteneur principal -->
+    <div class="game-container">
+        <!-- Header du jeu -->
+        <div class="game-header">
+            <div class="logo-container">
+                <!-- Logo Simon pixelisé avec animation -->
+                <div class="simon-board">
+                    <div class="simon-quarter red-quarter" data-color="red">
+                        <div class="quarter-inner">
+                            <span class="quarter-symbol">◆</span>
+                        </div>
+                    </div>
+                    <div class="simon-quarter green-quarter" data-color="green">
+                        <div class="quarter-inner">
+                            <span class="quarter-symbol">●</span>
+                        </div>
+                    </div>
+                    <div class="simon-quarter blue-quarter" data-color="blue">
+                        <div class="quarter-inner">
+                            <span class="quarter-symbol">▲</span>
+                        </div>
+                    </div>
+                    <div class="simon-quarter yellow-quarter" data-color="yellow">
+                        <div class="quarter-inner">
+                            <span class="quarter-symbol">■</span>
+                        </div>
+                    </div>
+                    <div class="simon-center">
+                        <div class="center-button">
+                            <span class="start-text">NEW</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <h1 class="game-title">
+                    <span class="title-shadow">SIMON GAME</span>
+                    <span class="title-main">SIMON GAME</span>
+                </h1>
+                <p class="game-subtitle">NEUEN SPIELER ERSTELLEN</p>
+            </div>
+        </div>
+
+        <!-- Conteneur d'inscription -->
+        <div class="register-panel">
+            <div class="panel-header">
+                <h2 class="panel-title">PLAYER CREATION</h2>
+                <div class="panel-decoration">
+                    <div class="deco-line"></div>
+                    <div class="deco-pixel new-player"></div>
+                    <div class="deco-line"></div>
+                </div>
+                <div class="level-indicator">
+                    <span class="level-text">LVL 0</span>
+                    <div class="xp-bar">
+                        <div class="xp-fill" id="registrationProgress"></div>
+                    </div>
+                </div>
+            </div>
+
+            <form class="register-form" id="registerForm">
+                <div class="error-display" id="errorMessage">
+                    <div class="error-icon">⚠</div>
+                    <div class="error-text"></div>
+                </div>
+
+                <div class="success-display" id="successMessage">
+                    <div class="success-icon">✓</div>
+                    <div class="success-text"></div>
+                </div>
+
+                <div class="input-block">
+                    <label for="username" class="input-label">SPIELERNAME</label>
+                    <div class="input-container">
+                        <input type="text" id="username" name="username" class="game-input" required>
+                        <div class="input-border"></div>
+                        <div class="input-status" id="usernameStatus">
+                            <span class="status-icon">○</span>
+                            <span class="status-text">3-15 Zeichen</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="input-block">
+                    <label for="password" class="input-label">PASSWORT</label>
+                    <div class="input-container">
+                        <input type="password" id="password" name="password" class="game-input" required>
+                        <button type="button" class="password-eye" onclick="togglePassword('password')">
+                            <span class="eye-pixel">👁</span>
+                        </button>
+                        <div class="input-border"></div>
+                        <div class="password-strength" id="passwordStrength">
+                            <div class="strength-bar">
+                                <div class="strength-segment"></div>
+                                <div class="strength-segment"></div>
+                                <div class="strength-segment"></div>
+                                <div class="strength-segment"></div>
+                            </div>
+                            <span class="strength-text">Mindestens 4 Zeichen</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="input-block">
+                    <label for="confirmPassword" class="input-label">PASSWORT BESTÄTIGEN</label>
+                    <div class="input-container">
+                        <input type="password" id="confirmPassword" name="confirmPassword" class="game-input" required>
+                        <button type="button" class="password-eye" onclick="togglePassword('confirmPassword')">
+                            <span class="eye-pixel">👁</span>
+                        </button>
+                        <div class="input-border"></div>
+                        <div class="password-match" id="passwordMatch">
+                            <span class="match-icon">○</span>
+                            <span class="match-text">Passwort wiederholen</span>
+                        </div>
+                    </div>
+                </div>
+
+                <button type="submit" class="game-button register-btn" disabled>
+                    <span class="btn-bg"></span>
+                    <span class="btn-content">
+                        <span class="btn-text">SPIELER ERSTELLEN</span>
+                        <div class="btn-loader">
+                            <div class="loader-pixel"></div>
+                            <div class="loader-pixel"></div>
+                            <div class="loader-pixel"></div>
+                        </div>
+                    </span>
+                </button>
+
+                <!-- Indicateur de progression -->
+                <div class="form-progress">
+                    <div class="progress-step" data-step="1">
+                        <span class="step-icon">1</span>
+                        <span class="step-label">USERNAME</span>
+                    </div>
+                    <div class="progress-step" data-step="2">
+                        <span class="step-icon">2</span>
+                        <span class="step-label">PASSWORD</span>
+                    </div>
+                    <div class="progress-step" data-step="3">
+                        <span class="step-icon">3</span>
+                        <span class="step-label">CONFIRM</span>
+                    </div>
+                </div>
+            </form>
+
+            <div class="panel-footer">
+                <p class="login-prompt">
+                    BEREITS REGISTRIERT? 
+                    <a href="login2.html" class="login-link">JETZT ANMELDEN</a>
+                </p>
+            </div>
+        </div>
+
+        <!-- Effets visuels animés -->
+        <div class="visual-effects">
+            <div class="code-rain">
+                <div class="code-line">01001000</div>
+                <div class="code-line">11010010</div>
+                <div class="code-line">00110101</div>
+                <div class="code-line">10101111</div>
+            </div>
+            <div class="glow-effect red-glow"></div>
+            <div class="glow-effect green-glow"></div>
+            <div class="glow-effect blue-glow"></div>
+            <div class="glow-effect yellow-glow"></div>
+        </div>
+    </div>
+
+    <!-- Achievement notification -->
+    <div class="achievement-popup" id="achievementPopup">
+        <div class="achievement-icon">🏆</div>
+        <div class="achievement-text">
+            <div class="achievement-title">ACHIEVEMENT UNLOCKED!</div>
+            <div class="achievement-desc">Account Created Successfully</div>
+        </div>
+    </div>
+
+    <script src="/frontend/js/app6.js"></script>
+    <script src="/frontend/js/register2.js"></script>
+    <script  src="/frontend/js/register.js"> </script>
+</body>
+</html>

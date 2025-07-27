@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🎮 SIMON GAME - Home</title>
+    <link rel="stylesheet" href="/frontend/css/home.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+</head>
+<body>
+    <!-- Effets de fond gaming -->
+    <div class="gaming-background">
+        <div class="pixel-particles">
+            <div class="particle"></div>
+            <div class="particle"></div>
+            <div class="particle"></div>
+            <div class="particle"></div>
+            <div class="particle"></div>
+            <div class="particle"></div>
+        </div>
+        <div class="grid-overlay">
+            <div class="grid-line"></div>
+            <div class="grid-line"></div>
+            <div class="grid-line"></div>
+            <div class="grid-line"></div>
+        </div>
+    </div>
+
+    <!-- Conteneur principal -->
+    <div class="home-container">
+        
+        <!-- Logo Simon en haut -->
+        <div class="game-logo">
+            <div class="simon-mini">
+                <div class="mini-quarter red"></div>
+                <div class="mini-quarter green"></div>
+                <div class="mini-quarter blue"></div>
+                <div class="mini-quarter yellow"></div>
+            </div>
+            <h1 class="logo-title">SIMON GAME</h1>
+        </div>
+
+        <!-- Section Profil Utilisateur -->
+        <div class="user-profile">
+            <!-- Avatar rond cliquable -->
+            <div class="avatar-container" onclick="openAvatarSelector()">
+                <img src="frontend/avatars/1.jpeg" alt="Profile Avatar" id="userAvatar" class="profile-avatar">
+                <div class="avatar-border"></div>
+                <div class="avatar-hover-effect">
+                    <span class="change-icon">📷</span>
+                </div>
+            </div>
+            
+            <!-- Nom utilisateur éditable -->
+            <div class="username-section">
+                <h2 id="userName" class="user-name">GamerPro</h2>
+                <button class="edit-name-btn" onclick="editUserName()">
+                    <span class="edit-icon">✏️</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Modes de jeu -->
+        <div class="game-modes">
+            <h2 class="modes-title">SPIELMODUS WÄHLEN</h2>
+            
+            <div class="modes-container">
+                <!-- Mode Solo -->
+                <div class="mode-card solo-mode" onclick="startSoloMode()">
+                    <div class="mode-icon">🎯</div>
+                    <h3 class="mode-title">SOLO MODUS</h3>
+                    <p class="mode-description">Spiele allein gegen die KI</p>
+                    <div class="mode-glow"></div>
+                </div>
+
+                <!-- Mode Multijoueur -->
+                <div class="mode-card multiplayer-mode" onclick="startMultiplayerMode()">
+                    <div class="mode-icon">🌐</div>
+                    <h3 class="mode-title">MEHRSPIELER</h3>
+                    <p class="mode-description">Spiele mit anderen online</p>
+                    <div class="mode-glow"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bouton de déconnexion -->
+        <div class="logout-section">
+            <button class="logout-btn" onclick="logout()">
+                <span class="logout-icon">🚪</span>
+                <span class="logout-text">ABMELDEN</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Popup Avatar Selector -->
+    <div class="avatar-popup" id="avatarPopup">
+        <div class="popup-overlay" onclick="closeAvatarSelector()"></div>
+        <div class="popup-container">
+            <div class="popup-header">
+                <h3>AVATAR AUSWÄHLEN</h3>
+                <button class="close-btn" onclick="closeAvatarSelector()">×</button>
+            </div>
+            
+            <div class="avatars-grid">
+                <div class="avatar-option" onclick="selectAvatar('1.jpeg')">
+                    <img src="/frontend/avatars/1.jpeg" alt="Avatar 1">
+                    <div class="selection-check">✓</div>
+                </div>
+                <div class="avatar-option" onclick="selectAvatar('2.jpeg')">
+                    <img src="/frontend/avatars/2.jpeg" alt="Avatar 2">
+                    <div class="selection-check">✓</div>
+                </div>
+                <div class="avatar-option" onclick="selectAvatar('3.jpeg')">
+                    <img src="/frontend/avatars/3.jpeg" alt="Avatar 3">
+                    <div class="selection-check">✓</div>
+                </div>
+                <div class="avatar-option" onclick="selectAvatar('4.jpeg')">
+                    <img src="/frontend/avatars/4.jpeg" alt="Avatar 4">
+                    <div class="selection-check">✓</div>
+                </div>
+                <div class="avatar-option" onclick="selectAvatar('5.jpeg')">
+                    <img src="/frontend/avatars/5.jpeg" alt="Avatar 5">
+                    <div class="selection-check">✓</div>
+                </div>
+                <div class="avatar-option" onclick="selectAvatar('6.jpeg')">
+                    <img src="/frontend/avatars/6.jpeg" alt="Avatar 6">
+                    <div class="selection-check">✓</div>
+                </div>
+                <div class="avatar-option" onclick="selectAvatar('7.jpeg')">
+                    <img src="/frontend/avatars/7.jpeg" alt="Avatar 7">
+                    <div class="selection-check">✓</div>
+                </div>
+                <div class="avatar-option" onclick="selectAvatar('8.jpeg')">
+                    <img src="/frontend/avatars/8.jpeg" alt="Avatar 5">
+                    <div class="selection-check">✓</div>
+                </div>
+                <div class="avatar-option" onclick="selectAvatar('9.jpeg')">
+                    <img src="/frontend/avatars/9.jpeg" alt="Avatar 6">
+                    <div class="selection-check">✓</div>
+                </div>
+    
+            </div>
+            
+            <div class="popup-footer">
+                <button class="save-avatar-btn" onclick="saveSelectedAvatar()">SPEICHERN</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Popup Username Edit -->
+    <div class="username-popup" id="usernamePopup">
+        <div class="popup-overlay" onclick="closeUsernameEdit()"></div>
+        <div class="popup-container small">
+            <div class="popup-header">
+                <h3>NAME ÄNDERN</h3>
+                <button class="close-btn" onclick="closeUsernameEdit()">×</button>
+            </div>
+            
+            <div class="username-edit">
+                <input type="text" id="newUserName" class="name-input" placeholder="Neuer Name" maxlength="15">
+                <div class="name-rules">
+                    <span>3-15 Zeichen erlaubt</span>
+                </div>
+            </div>
+            
+            <div class="popup-footer">
+                <button class="cancel-btn" onclick="closeUsernameEdit()">ABBRECHEN</button>
+                <button class="save-name-btn" onclick="saveUserName()">SPEICHERN</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/frontend/js/app.js"></script>
+    <script>
+        // Variables globales
+        let selectedAvatarName = '1.jpeg';
+
+        // Gestion Avatar Selector
+        function openAvatarSelector() {
+            document.getElementById('avatarPopup').classList.add('show');
+            
+            // Marquer l'avatar actuel comme sélectionné
+            const currentAvatar = document.getElementById('userAvatar').src.split('/').pop();
+            document.querySelectorAll('.avatar-option').forEach(option => {
+                option.classList.remove('selected');
+                const img = option.querySelector('img');
+                if (img.src.includes(currentAvatar)) {
+                    option.classList.add('selected');
+                }
+            });
+        }
+
+        function closeAvatarSelector() {
+            document.getElementById('avatarPopup').classList.remove('show');
+        }
+
+        function selectAvatar(avatarName) {
+            selectedAvatarName = avatarName;
+            
+            // Mise à jour visuelle de la sélection
+            document.querySelectorAll('.avatar-option').forEach(option => {
+                option.classList.remove('selected');
+            });
+            event.currentTarget.classList.add('selected');
+        }
+
+        function saveSelectedAvatar() {
+            // Mettre à jour l'avatar affiché
+            document.getElementById('userAvatar').src = `/frontend/avatars/${selectedAvatarName}`;
+            
+            // Sauvegarder dans localStorage
+            localStorage.setItem('userAvatar', selectedAvatarName);
+            
+            // Fermer le popup
+            closeAvatarSelector();
+            
+            // Animation de confirmation
+            const avatar = document.getElementById('userAvatar');
+            avatar.style.transform = 'scale(1.1)';
+            setTimeout(() => {
+                avatar.style.transform = 'scale(1)';
+            }, 300);
+        }
+
+        // Gestion Username Edit
+        function editUserName() {
+            const currentName = document.getElementById('userName').textContent;
+            document.getElementById('newUserName').value = currentName;
+            document.getElementById('usernamePopup').classList.add('show');
+            document.getElementById('newUserName').focus();
+        }
+
+        function closeUsernameEdit() {
+            document.getElementById('usernamePopup').classList.remove('show');
+        }
+
+        function saveUserName() {
+            const newName = document.getElementById('newUserName').value.trim();
+            
+            // Validation
+            if (newName.length < 3) {
+                alert('Name muss mindestens 3 Zeichen lang sein!');
+                return;
+            }
+            
+            if (newName.length > 15) {
+                alert('Name darf maximal 15 Zeichen lang sein!');
+                return;
+            }
+            
+            // Mettre à jour le nom affiché
+            document.getElementById('userName').textContent = newName;
+            
+            // Sauvegarder dans localStorage
+            localStorage.setItem('userName', newName);
+            
+            // Fermer le popup
+            closeUsernameEdit();
+            
+            // Animation de confirmation
+            const nameElement = document.getElementById('userName');
+            nameElement.style.color = '#00ff88';
+            setTimeout(() => {
+                nameElement.style.color = '#ffffff';
+            }, 1000);
+        }
+
+        // Modes de jeu
+        function startSoloMode() {
+            // Animation de clic
+            event.currentTarget.style.transform = 'scale(0.95)';
+            setTimeout(() => {
+                event.currentTarget.style.transform = 'scale(1)';
+            }, 150);
+            
+            // Ici redirection vers le jeu solo
+            alert('Solo Modus wird gestartet... 🎯\n(Redirection vers solo-game.html)');
+            // window.location.href = 'solo-game.html';
+        }
+
+        function startMultiplayerMode() {
+            // Animation de clic
+            event.currentTarget.style.transform = 'scale(0.95)';
+            setTimeout(() => {
+                event.currentTarget.style.transform = 'scale(1)';
+            }, 150);
+            
+            // Ici redirection vers le jeu multijoueur
+           // alert('Mehrspieler Modus wird gestartet... 🌐\n(Redirection vers multiplayer-game.html)');
+             window.location.href = 'lobb.html';
+        }
+
+        // Déconnexion
+        function logout() {
+            if (confirm('Möchten Sie sich wirklich abmelden?')) {
+                localStorage.clear();
+                window.location.href = '/frontend/login2.html'; 
+            }
+        }
+
+        // Chargement initial
+        document.addEventListener('DOMContentLoaded', function() {
+            // Charger l'avatar sauvegardé
+            const savedAvatar = localStorage.getItem('userAvatar');
+            if (savedAvatar) {
+                document.getElementById('userAvatar').src = `/frontend/avatars/${savedAvatar}`;
+                selectedAvatarName = savedAvatar;
+            }
+            
+            // Charger le nom sauvegardé
+            const savedName = localStorage.getItem('userName');
+            if (savedName) {
+                document.getElementById('userName').textContent = savedName;
+            }
+            
+            // Animation d'entrée
+            document.body.classList.add('loaded');
+            
+            console.log('🎮 Simon Game Home Loaded');
+        });
+
+        // Animation des particules
+        function animateParticles() {
+            const particles = document.querySelectorAll('.particle');
+            particles.forEach((particle, index) => {
+                const delay = index * 0.5;
+                particle.style.animationDelay = delay + 's';
+            });
+        }
+
+        // Gestion des touches Enter pour les popups
+        document.getElementById('newUserName').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                saveUserName();
+            }
+        });
+
+        // Initialiser les animations
+        animateParticles();
+    </script>
+</body>
+</html>

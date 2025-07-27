@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🕹️ SIMON ARCADE LOBBY</title>
+    <link rel="stylesheet" href="/frontendN/css/lobby.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+</head>
+<body>
+    <!-- Effets de fond gaming -->
+    <div class="gaming-background">
+        <div class="pixel-particles">
+            <div class="particle"></div>
+            <div class="particle"></div>
+            <div class="particle"></div>
+            <div class="particle"></div>
+            <div class="particle"></div>
+            <div class="particle"></div>
+        </div>
+        <div class="grid-overlay"></div>
+    </div>
+
+    <!-- Header du lobby -->
+    <div class="lobby-header">
+        <div class="lobby-title">
+            <div class="arcade-sign">🕹️ ARCADE</div>
+            <h1>SIMON LOBBY</h1>
+        </div>
+        
+        <div class="server-status">
+            <div class="status-indicator">
+                <div class="status-dot"></div>
+                <span>Server Online</span>
+            </div>
+            <button class="back-btn" onclick="goBack()">
+                <span>⬅️</span>
+                <span>Zurück</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Conteneur principal -->
+    <div class="lobby-container">
+        
+        <!-- Section principale - Arcade Room -->
+        <div class="arcade-room">
+            <div class="room-header">
+                <h2 class="room-title">🎮 SIMON ARENA</h2>
+                <div class="room-capacity">
+                    <span class="capacity-text" id="playerCount">2/4</span>
+                    <span> Spieler</span>
+                </div>
+            </div>
+
+            <!-- Grille des joueurs -->
+            <div class="players-grid" id="playersGrid">
+                <!-- Joueur 1 - Vous -->
+                <div class="player-slot occupied" id="player1">
+                    <img src='/frontendN/avatars/1.jpeg' alt="Player 1" class="player-avatar">
+                    <div class="player-name">GamerPro (Vous)</div>
+                    <div class="player-status status-waiting">En attente</div>
+                </div>
+
+                <!-- Joueur 2 -->
+                <div class="player-slot occupied" id="player2">
+                    <img src="/frontendN/avatars/7.jpeg" alt="Player 2" class="player-avatar">
+                    <div class="player-name">SimonMaster</div>
+                    <div class="player-status status-ready">Prêt</div>
+                </div>
+
+                <!-- Slot vide 3 -->
+                <div class="player-slot empty" id="slot3" onclick="invitePlayer()">
+                    <div class="empty-slot">
+                        <div class="join-icon">➕</div>
+                        <div>Inviter un ami</div>
+                    </div>
+                </div>
+
+                <!-- Slot vide 4 -->
+                <div class="player-slot empty" id="slot4" onclick="invitePlayer()">
+                    <div class="empty-slot">
+                        <div class="join-icon">➕</div>
+                        <div>Slot libre</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Section latérale - Contrôles -->
+        <div class="lobby-controls">
+            
+            <!-- Contrôles de jeu -->
+            <div class="control-panel">
+                <h3 class="panel-title">🎯 Actions</h3>
+                <div class="game-actions">
+                    <button class="action-btn ready-btn" id="readyBtn" onclick="toggleReady()">
+                        <span id="readyText">Prêt pour jouer</span>
+                    </button>
+                    <button class="action-btn leave-btn" onclick="leaveLobby()">
+                        🚪 Quitter le lobby
+                    </button>
+                </div>
+            </div>
+
+            <!-- Informations de jeu -->
+            <div class="control-panel">
+                <h3 class="panel-title">ℹ️ Infos de partie</h3>
+                <div class="game-info">
+                    <div class="info-item">
+                        <span class="info-label">Mode:</span>
+                        <span class="info-value">Multijoueur</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Difficulté:</span>
+                        <span class="info-value">Normal</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Rounds:</span>
+                        <span class="info-value">Jusqu'à échec</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Ping:</span>
+                        <span class="info-value" id="pingDisplay">25ms</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Messages système -->
+            <div class="control-panel">
+                <h3 class="panel-title">📢 Messages</h3>
+                <div class="message-area" id="messageArea">
+                    <div class="system-message">
+                        🎮 Bienvenue dans le lobby Simon !<br>
+                        En attente d'autres joueurs...
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/frontendN/js/lobby.js"></script>
+</body>
+</html>
