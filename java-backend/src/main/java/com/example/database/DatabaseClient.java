@@ -80,6 +80,95 @@ public class DatabaseClient {
     }
 
 
+/* 
+ * Met à jour le nom d'utilisateur d'un joueur
+ */
+public static Future<Boolean> updateUsername(int playerId, String newUsername) {
+    Promise<Boolean> promise = Promise.promise();
+    
+    String sql = "UPDATE Players SET username = ? WHERE PID = ? AND NOT EXISTS (SELECT 1 FROM Players WHERE username = ? AND PID != ?)";
+    
+    pool.preparedQuery(sql)
+        .execute(Tuple.of(newUsername, playerId, newUsername, playerId))
+        .onSuccess(rows -> {
+            boolean updated = rows.rowCount() > 0;
+            promise.complete(updated);
+            
+            if (updated) {
+                logger.info("Username updated successfully for player ID: {}", playerId);
+            } else {
+                logger.warn("Failed to update username for player ID: {} (player not found or username exists)", playerId);
+            }
+        })
+        .onFailure(err -> {
+            logger.error("Database error updating username: {}", err.getMessage());
+            promise.fail(err);
+        });
+    
+    return promise.future();
+}
+
+/**
+ * Met à jour l'avatar d'un joueur
+ */
+public static Future<Boolean> updatePlayerAvatar(int playerId, int avatarId) {
+    Promise<Boolean> promise = Promise.promise();
+    
+    String sql = "UPDATE Players SET avatar = ? WHERE PID = ?";
+    
+    pool.preparedQuery(sql)
+        .execute(Tuple.of(avatarId, playerId))
+        .onSuccess(rows -> {
+            boolean updated = rows.rowCount() > 0;
+            promise.complete(updated);
+            
+            if (updated) {
+                logger.info("Avatar updated successfully for player ID: {} to avatar: {}", playerId, avatarId);
+            } else {
+                logger.warn("Failed to update avatar for player ID: {} (player not found)", playerId);
+            }
+        })
+        .onFailure(err -> {
+            logger.error("Database error updating avatar: {}", err.getMessage());
+            promise.fail(err);
+        });
+    
+    return promise.future();
+}
+
+/**
+ * Récupère le profil complet d'un joueur
+ */
+public static Future<JsonObject> getPlayerProfile(int playerId) {
+    Promise<JsonObject> promise = Promise.promise();
+    
+    String sql = "SELECT PID, username, avatar FROM Players WHERE PID = ?";
+    
+    pool.preparedQuery(sql)
+        .execute(Tuple.of(playerId))
+        .onSuccess(rows -> {
+            if (rows.size() > 0) {
+                Row row = rows.iterator().next();
+                JsonObject player = new JsonObject()
+                    .put("playerId", row.getInteger("PID"))
+                    .put("username", row.getString("username"))
+                    .put("avatar", row.getInteger("avatar"))
+                    .put("avatarUrl", "/api/avatars/" + row.getInteger("avatar"));
+                
+                promise.complete(player);
+                logger.info("Player profile retrieved for ID: {}", playerId);
+            } else {
+                promise.complete(null);
+                logger.warn("Player not found with ID: {}", playerId);
+            }
+        })
+        .onFailure(err -> {
+            logger.error("Database error getting player profile: {}", err.getMessage());
+            promise.fail(err);
+        });
+    
+    return promise.future();
+}
 
     
 /**

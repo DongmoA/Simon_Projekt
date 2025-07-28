@@ -4,27 +4,27 @@ CREATE TABLE IF NOT EXISTS objects (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
-
-
 CREATE TABLE IF NOT EXISTS Players (
-    PID INT AUTO_INCREMENT PRIMARY KEY ,
-    username   VARCHAR(150) NOT NULL ,
-    password VARCHAR(255) NOT NULL 
-) ;
+    PID INT AUTO_INCREMENT PRIMARY KEY,
+    username VARCHAR(150) NOT NULL,
+    password VARCHAR(255) NOT NULL,
+    avatar INT DEFAULT NULL
+);
 
+ 
 
 -- TABLE: Controllers (web, rfid, button, etc.)
 CREATE TABLE IF NOT EXISTS controllers (
     controller_id INT AUTO_INCREMENT PRIMARY KEY,
-    name VARCHAR(50) NOT NULL UNIQUE,        -- e.g., Webcontroller, RFID1, BTN1
-    type VARCHAR(50) NOT NULL                -- e.g., 'web', 'rfid', 'button'
+    name VARCHAR(50) NOT NULL UNIQUE, -- e.g., Webcontroller, RFID1, BTN1
+    type VARCHAR(50) NOT NULL -- e.g., 'web', 'rfid', 'button'
 );
 
 -- TABLE: Link between Player and Controller
 CREATE TABLE IF NOT EXISTS player_controllers (
     player_id INT PRIMARY KEY,
-    controller_id INT UNIQUE,                -- A controller can only be assigned to one player at a time
-    FOREIGN KEY (player_id) REFERENCES players(player_id),
+    controller_id INT UNIQUE, -- A controller can only be assigned to one player at a time
+    FOREIGN KEY (player_id) REFERENCES Players(PID),
     FOREIGN KEY (controller_id) REFERENCES controllers(controller_id)
 );
 
@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS game_players (
     score INT DEFAULT 0,
     PRIMARY KEY (game_id, player_id),
     FOREIGN KEY (game_id) REFERENCES games(game_id),
-    FOREIGN KEY (player_id) REFERENCES players(player_id)
+    FOREIGN KEY (player_id) REFERENCES Players(PID)
 );
 
 -- TABLE: Rounds per game
@@ -63,6 +63,5 @@ CREATE TABLE IF NOT EXISTS round_results (
     response_time_ms INT,
     PRIMARY KEY (round_id, player_id),
     FOREIGN KEY (round_id) REFERENCES rounds(round_id),
-    FOREIGN KEY (player_id) REFERENCES players(player_id)
+    FOREIGN KEY (player_id) REFERENCES Players(PID)
 );
-
