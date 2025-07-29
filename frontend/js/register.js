@@ -436,7 +436,7 @@ async function loginUser(username, password, rememberMe = false) {
             }
             
             // Redirection vers la page d'accueil
-            window.location.href = 'home.html';
+            window.location.href = 'homet.html';
             return { success: true };
         } else {
             return { success: false, message: result.message || ERROR_MESSAGES.INVALID_LOGIN };
@@ -456,7 +456,7 @@ function logoutUser() {
     showSuccess(SUCCESS_MESSAGES.LOGOUT_SUCCESS);
     
     setTimeout(() => {
-        window.location.href = 'login.html';
+        window.location.href = 'login2.html';
     }, 1000);
 }
 
@@ -640,7 +640,7 @@ function handleRegisterForm() {
                 showSuccess(result.message);
                 // Redirection après 2 secondes
                 setTimeout(() => {
-                    window.location.href = 'login.html';
+                    window.location.href = 'login2.html';
                 }, 2000);
             } else {
                 showError(result.message);
@@ -708,16 +708,16 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     
     // Vérifier l'authentification pour les pages protégées
-    const protectedPages = ['home.html', 'game.html', 'profile.html'];
+    const protectedPages = ['homet.html', 'game.html', 'profile.html'];
     const currentPage = window.location.pathname.split('/').pop();
     
     if (protectedPages.includes(currentPage) && !isUserLoggedIn()) {
-        window.location.href = 'login.html';
+        window.location.href = 'login2.html';
     }
     
     // Si sur la page de connexion et déjà connecté, rediriger
-    if (currentPage === 'login.html' && isUserLoggedIn()) {
-        window.location.href = 'home.html';
+    if (currentPage === 'login2.html' && isUserLoggedIn()) {
+        window.location.href = 'homet.html';
     }
     
     console.log('✅ Simon Game App initialized');
