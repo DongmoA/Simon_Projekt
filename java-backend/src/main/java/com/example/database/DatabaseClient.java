@@ -81,14 +81,14 @@ public class DatabaseClient {
 
 
 /* 
- * Met à jour le nom d'utilisateur d'un joueur
+ * Update the Player's name 
  */
 public static Future<Boolean> updateUsername(int playerId, String newUsername) {
     Promise<Boolean> promise = Promise.promise();
     
     String sql = "UPDATE Players SET username = ? WHERE PID = ? AND NOT EXISTS (SELECT 1 FROM Players WHERE username = ? AND PID != ?)";
     
-    pool.preparedQuery(sql)
+    getInstance().preparedQuery(sql)
         .execute(Tuple.of(newUsername, playerId, newUsername, playerId))
         .onSuccess(rows -> {
             boolean updated = rows.rowCount() > 0;
@@ -109,14 +109,14 @@ public static Future<Boolean> updateUsername(int playerId, String newUsername) {
 }
 
 /**
- * Met à jour l'avatar d'un joueur
+ * Update the avatar of the Player 
  */
 public static Future<Boolean> updatePlayerAvatar(int playerId, int avatarId) {
     Promise<Boolean> promise = Promise.promise();
     
     String sql = "UPDATE Players SET avatar = ? WHERE PID = ?";
     
-    pool.preparedQuery(sql)
+    getInstance().preparedQuery(sql)
         .execute(Tuple.of(avatarId, playerId))
         .onSuccess(rows -> {
             boolean updated = rows.rowCount() > 0;
@@ -137,14 +137,14 @@ public static Future<Boolean> updatePlayerAvatar(int playerId, int avatarId) {
 }
 
 /**
- * Récupère le profil complet d'un joueur
+ * take the Player Profil
  */
 public static Future<JsonObject> getPlayerProfile(int playerId) {
     Promise<JsonObject> promise = Promise.promise();
     
     String sql = "SELECT PID, username, avatar FROM Players WHERE PID = ?";
     
-    pool.preparedQuery(sql)
+    getInstance().preparedQuery(sql)
         .execute(Tuple.of(playerId))
         .onSuccess(rows -> {
             if (rows.size() > 0) {
