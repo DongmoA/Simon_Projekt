@@ -65,9 +65,19 @@ public class HttpServerVerticle extends AbstractVerticle {
         configureMqttClient(vertx);
 
         // Routes
-        router.post("/register").handler(this::handleUserRegistration);
-        router.post("/login").handler(this::handleUserLogin);
+        router.post("/api/register").handler(this::handleUserRegistration);
+        router.post("/api/login").handler(this::handleUserLogin);
+
+        router.put("/api/player/username").handler(this::handleUpdateUsername);
+        router.put("/api/player/avatar").handler(this::handleUpdateAvatar);
+        router.get("/api/avatars/:avatarId").handler(this::handleGetAvatar);
+        router.get("/api/avatars").handler(this::handleListAvatars);
+        router.get("/api/player/:playerId").handler(this::handleGetPlayerProfile);
+
+
     }
+
+
 
 
 
@@ -146,6 +156,193 @@ public class HttpServerVerticle extends AbstractVerticle {
             }
         });
     }
+
+
+   
+    // Route pour mettre à jour le nom d'utilisateur
+    public void handleUpdateUsername(RoutingContext ctx) {
+        JsonObject body = ctx.body().asJsonObject();
+
+        if (body == null || !body.containsKey("playerId") || !body.containsKey("newUsername")) {
+            ctx.response()
+               .setStatusCode(400)
+               .end(new JsonObject().put("error", "Missing playerId or newUsername").encode());
+            return;
+        }
+
+        int playerId = body.getInteger("playerId");
+        String newUsername = body.getString("newUsername");
+
+        // Validation du nom d'utilisateur
+        if (newUsername.trim().isEmpty() || newUsername.length() > 150) {
+            ctx.response()
+               .setStatusCode(400)
+               .end(new JsonObject().put("error", "Username must be between 1 and 150 characters").encode());
+            return;
+        }
+
+        DatabaseClient.updateUsername(playerId, newUsername)
+            .onSuccess(updated -> {
+                if (updated) {
+                    ctx.response()
+                       .setStatusCode(200)
+                       .end(new JsonObject()
+                           .put("message", "Username updated successfully")
+                           .put("newUsername", newUsername)
+                           .encode());
+                } else {
+                    ctx.response()
+                       .setStatusCode(404)
+                       .end(new JsonObject().put("error", "Player not found or username already exists").encode());
+                }
+            })
+            .onFailure(err -> {
+                logger.error("Error updating username for player {}: {}", playerId, err.getMessage());
+                ctx.response()
+                   .setStatusCode(500)
+                   .end(new JsonObject().put("error", "Failed to update username").encode());
+            });
+    }
+
+    // Route pour mettre à jour l'avatar
+    public void handleUpdateAvatar(RoutingContext ctx) {
+        JsonObject body = ctx.body().asJsonObject();
+
+        if (body == null || !body.containsKey("playerId") || !body.containsKey("avatarId")) {
+            ctx.response()
+               .setStatusCode(400)
+               .end(new JsonObject().put("error", "Missing playerId or avatarId").encode());
+            return;
+        }
+
+        int playerId = body.getInteger("playerId");
+        int avatarId = body.getInteger("avatarId");
+
+        // Validation de l'avatar (supposons avatars 1-10 disponibles)
+        if (avatarId < 1 || avatarId > 9) {
+            ctx.response()
+               .setStatusCode(400)
+               .end(new JsonObject().put("error", "Invalid avatar ID. Must be between 1 and 10").encode());
+            return;
+        }
+
+        DatabaseClient.updatePlayerAvatar(playerId, avatarId)
+            .onSuccess(updated -> {
+                if (updated) {
+                    ctx.response()
+                       .setStatusCode(200)
+                       .end(new JsonObject()
+                           .put("message", "Avatar updated successfully")
+                           .put("avatarId", avatarId)
+                           .encode());
+                } else {
+                    ctx.response()
+                       .setStatusCode(404)
+                       .end(new JsonObject().put("error", "Player not found").encode());
+                }
+            })
+            .onFailure(err -> {
+                logger.error("Error updating avatar for player {}: {}", playerId, err.getMessage());
+                ctx.response()
+                   .setStatusCode(500)
+                   .end(new JsonObject().put("error", "Failed to update avatar").encode());
+            });
+    }
+
+    // Route pour servir les images d'avatar
+    public void handleGetAvatar(RoutingContext ctx) {
+        String avatarId = ctx.pathParam("avatarId");
+        
+        try {
+            int id = Integer.parseInt(avatarId);
+            
+            // Validation de l'ID avatar
+            if (id < 1 || id > 10) {
+                ctx.response()
+                   .setStatusCode(404)
+                   .end("Avatar not found");
+                return;
+            }
+
+            // Chemin vers le fichier avatar
+            String avatarPath = "/avatars/" + id + ".jpeg";
+            
+            // Servir le fichier depuis les ressources
+            vertx.fileSystem().readFile("src/main/java/com/example" + avatarPath, fileResult -> {
+                if (fileResult.succeeded()) {
+                    ctx.response()
+                       .putHeader("Content-Type", "image/jpeg")
+                       .putHeader("Cache-Control", "public, max-age=86400") // Cache 24h
+                       .end(fileResult.result());
+                } else {
+                    // Si le fichier n'existe pas, servir un avatar par défaut
+                    ctx.response()
+                       .setStatusCode(404)
+                       .end("Avatar image not found");
+                }
+            });
+
+        } catch (NumberFormatException e) {
+            ctx.response()
+               .setStatusCode(400)
+               .end("Invalid avatar ID format");
+        }
+    }
+
+    // Route pour lister tous les avatars disponibles
+    public void handleListAvatars(RoutingContext ctx) {
+        JsonArray avatars = new JsonArray();
+        
+        // Supposons que nous avons 10 avatars (1.jpeg à 10.jpeg)
+        for (int i = 1; i <= 10; i++) {
+            JsonObject avatar = new JsonObject()
+                .put("id", i)
+                .put("name", "Avatar " + i)
+                .put("url", "/api/avatars/" + i);
+            avatars.add(avatar);
+        }
+
+        ctx.response()
+           .putHeader("Content-Type", "application/json")
+           .end(new JsonObject()
+               .put("avatars", avatars)
+               .put("count", 10)
+               .encode());
+    }
+
+    // Route pour récupérer le profil d'un joueur
+    public void handleGetPlayerProfile(RoutingContext ctx) {
+        String playerIdParam = ctx.pathParam("playerId");
+        
+        try {
+            int playerId = Integer.parseInt(playerIdParam);
+            
+            DatabaseClient.getPlayerProfile(playerId)
+                .onSuccess(player -> {
+                    if (player != null) {
+                        ctx.response()
+                           .putHeader("Content-Type", "application/json")
+                           .end(player.encode());
+                    } else {
+                        ctx.response()
+                           .setStatusCode(404)
+                           .end(new JsonObject().put("error", "Player not found").encode());
+                    }
+                })
+                .onFailure(err -> {
+                    logger.error("Error getting player profile {}: {}", playerId, err.getMessage());
+                    ctx.response()
+                       .setStatusCode(500)
+                       .end(new JsonObject().put("error", "Failed to get player profile").encode());
+                });
+
+        } catch (NumberFormatException e) {
+            ctx.response()
+               .setStatusCode(400)
+               .end(new JsonObject().put("error", "Invalid player ID format").encode());
+        }
+    }
+
 
     public void handleUserRegistration(RoutingContext ctx) {
         JsonObject body = ctx.body().asJsonObject();
@@ -261,6 +458,4 @@ public class HttpServerVerticle extends AbstractVerticle {
         );
     }
 }
-
-
 

@@ -7,14 +7,14 @@ let players = {
 
 // URLs des avatars
 const avatarUrls = {
-    '1': '/frontendN/avatars/1.jpeg',
-    '2': '/frontendN/avatars/2.jpeg',
-    '3': '/frontendN/avatars/3.jpeg',
-    '4': '/frontendN/avatars/4.jpeg',
-    '5': '/frontendN/avatars/5.jpeg',
-    '6': '/frontendN/avatars/6.jpeg',
-    '7': '/frontendN/avatars/7.jpeg',
-    '8': '/frontendN/avatars/8.jpeg'
+    '1': '/avatars/1.jpeg',
+    '2': '/avatars/2.jpeg',
+    '3': '/avatars/3.jpeg',
+    '4': '/avatars/4.jpeg',
+    '5': '/avatars/5.jpeg',
+    '6': '/avatars/6.jpeg',
+    '7': '/avatars/7.jpeg',
+    '8': '/avatars/8.jpeg'
 };
 
 // Gestion du bouton Prêt

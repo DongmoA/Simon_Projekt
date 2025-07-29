@@ -4,10 +4,10 @@
 
 // Configuration backend
 const CONFIG = {
-    BACKEND_URL: 'http://localhost:8080',
+    BACKEND_URL: '',
     API_ENDPOINTS: {
-        register: '/register',
-        login: '/login'
+        register: '/api/register',
+        login: '/api/login'
     },
     MQTT_BROKER: 'ws://iti-mqtt.mni.thm.de:9001',
     STORAGE_KEYS: {
