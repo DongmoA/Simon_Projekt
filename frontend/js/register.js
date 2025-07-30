@@ -404,6 +404,7 @@ async function registerUser(userData) {
 /**
  * Connexion utilisateur - APPEL API RÉEL
  */
+/*
 async function loginUser(username, password, rememberMe = false) {
     try {
         // Appel API réel au backend
@@ -436,7 +437,7 @@ async function loginUser(username, password, rememberMe = false) {
             }
             
             // Redirection vers la page d'accueil
-            window.location.href = 'homet.html';
+            window.location.href = 'home.html';
             return { success: true };
         } else {
             return { success: false, message: result.message || ERROR_MESSAGES.INVALID_LOGIN };
@@ -446,7 +447,99 @@ async function loginUser(username, password, rememberMe = false) {
         return { success: false, message: ERROR_MESSAGES.NETWORK_ERROR };
     }
 }
+    */
 
+
+/**
+ * Connexion utilisateur - APPEL API RÉEL (VERSION CORRIGÉE)
+ */
+/**
+ * Connexion utilisateur - APPEL API RÉEL (VERSION FINALE CORRIGÉE)
+ */
+async function loginUser(username, password, rememberMe = false) {
+    try {
+        console.log('🔑 Tentative de connexion pour:', username);
+        
+        // Appel API réel au backend
+        const response = await fetch(CONFIG.BACKEND_URL + CONFIG.API_ENDPOINTS.login, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                username: username,
+                password: password
+            })
+        });
+
+        console.log('📡 Status de la réponse login:', response.status);
+        const result = await response.json();
+        console.log('🔑 Réponse COMPLÈTE du login:', JSON.stringify(result, null, 2));
+        
+        if (response.ok && result.success !== false) {
+            
+            console.log('✅ Connexion réussie');
+            console.log('🔍 PlayerId reçu:', result.playerId);
+            console.log('🔍 Type du playerId:', typeof result.playerId);
+            
+            // Stocker les informations utilisateur avec le playerId retourné par le backend
+            const user = {
+                username: username,
+                token: result.token || 'token-' + Date.now(),
+                loginTime: new Date().toISOString(),
+                userInfo: result.user || {},
+                playerId: result.playerId || null // IMPORTANT: Récupérer le playerId du backend
+            };
+
+            console.log('💾 Stockage des données utilisateur:', JSON.stringify(user, null, 2));
+            Storage.set(CONFIG.STORAGE_KEYS.USER, user);
+            
+            if (rememberMe) {
+                Storage.set(CONFIG.STORAGE_KEYS.REMEMBER_ME, true);
+            }
+
+            // Redirection vers la page d'accueil
+            window.location.href = 'home.html';
+            return { success: true };
+            
+        } else {
+            console.log('❌ Échec de la connexion:', result);
+            return { success: false, message: result.message || ERROR_MESSAGES.INVALID_LOGIN };
+        }
+        
+    } catch (error) {
+        console.error('❌ Erreur de connexion:', error);
+        return { success: false, message: ERROR_MESSAGES.NETWORK_ERROR };
+    }
+}
+
+/**
+ * SOLUTION ALTERNATIVE: Récupérer le playerId après le login
+ * Il faudrait que votre ami ajoute cette route dans le backend
+ */
+async function findPlayerIdByUsername(username) {
+    try {
+        // Cette route n'existe pas encore dans votre backend
+        // Votre ami devrait ajouter: 
+        // router.get("/api/player/search/:username").handler(this::handleFindPlayerByUsername);
+        
+        const response = await fetch(`${CONFIG.BACKEND_URL}/api/player/search/${username}`, {
+            method: 'GET',
+            headers: {
+                'Content-Type': 'application/json'
+            }
+        });
+
+        if (response.ok) {
+            const playerData = await response.json();
+            return playerData.playerId || playerData.PID;
+        }
+        return null;
+    } catch (error) {
+        console.error('Impossible de récupérer le playerId:', error);
+        return null;
+    }
+}
 /**
  * Déconnexion utilisateur
  */
@@ -708,7 +801,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     
     // Vérifier l'authentification pour les pages protégées
-    const protectedPages = ['homet.html', 'game.html', 'profile.html'];
+    const protectedPages = ['home.html', 'game.html', 'profile.html'];
     const currentPage = window.location.pathname.split('/').pop();
     
     if (protectedPages.includes(currentPage) && !isUserLoggedIn()) {
@@ -717,7 +810,7 @@ document.addEventListener('DOMContentLoaded', function() {
     
     // Si sur la page de connexion et déjà connecté, rediriger
     if (currentPage === 'login2.html' && isUserLoggedIn()) {
-        window.location.href = 'homet.html';
+        window.location.href = 'home.html';
     }
     
     console.log('✅ Simon Game App initialized');

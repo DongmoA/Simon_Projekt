@@ -50,6 +50,8 @@ services:
               path: ./java-backend
     ports:
       - "8080:8080"             # Port für die REST-API
+    volumes:
+      - ./java-backend/src/main/java/com/example/avatars:/app/avatars:ro
     environment:
       DB_HOST: ${DB_HOST}
       DB_PORT: ${DB_PORT}
@@ -123,3 +125,5 @@ services:
 networks:
   default:
     name: simon-network
+
+

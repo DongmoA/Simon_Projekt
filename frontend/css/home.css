@@ -800,7 +800,8 @@ body.loaded {
     color: var(--text-primary);
 }
 
-/* Responsive */
+/*
+ Responsive 
 @media (max-width: 480px) {
     .home-container {
         padding: 20px;
@@ -843,7 +844,7 @@ body.loaded {
         margin: 20px;
     }
 }
-
+/*
 @media (max-width: 360px) {
     .simon-mini {
         width: 60px;
@@ -865,5 +866,500 @@ body.loaded {
     .username-section {
         flex-direction: column;
         gap: 10px;
+    }
+}
+    */
+
+
+    /* AJOUTEZ ces améliorations responsive à la fin de votre CSS existant */
+
+/* === AMÉLIORATIONS RESPONSIVE MOBILE === */
+
+/* Base responsive - Meilleure gestion du viewport */
+@media (max-width: 768px) {
+    body {
+        overflow-y: auto;
+        overflow-x: hidden;
+        padding: 20px 0;
+    }
+    
+    .home-container {
+        min-height: calc(100vh - 40px);
+        max-width: 100%;
+        padding: 20px 15px;
+        gap: 25px;
+        justify-content: flex-start;
+    }
+}
+
+/* Tablette Portrait (768px et moins) */
+@media (max-width: 768px) {
+    .logo-title {
+        font-size: 20px;
+        line-height: 1.4;
+    }
+    
+    .simon-mini {
+        width: 70px;
+        height: 70px;
+    }
+    
+    .avatar-container {
+        width: 110px;
+        height: 110px;
+    }
+    
+    .user-name {
+        font-size: 22px;
+        text-align: center;
+    }
+    
+    .username-section {
+        flex-direction: column;
+        gap: 12px;
+        text-align: center;
+    }
+    
+    .modes-container {
+        grid-template-columns: 1fr;
+        gap: 20px;
+        max-width: 400px;
+        margin: 0 auto;
+    }
+    
+    .mode-card {
+        padding: 25px 20px;
+    }
+    
+    .mode-icon {
+        font-size: 42px;
+    }
+    
+    .mode-title {
+        font-size: 13px;
+    }
+    
+    .mode-description {
+        font-size: 11px;
+    }
+}
+
+/* Mobile Large (600px et moins) */
+@media (max-width: 600px) {
+    /* Réduction des effets visuels pour de meilleures performances */
+    .gaming-background::before,
+    .gaming-background::after {
+        animation-duration: 15s; /* Plus lent pour économiser la batterie */
+    }
+    
+    .particle {
+        animation-duration: 8s;
+    }
+    
+    /* Interface plus compacte */
+    .game-logo {
+        margin-bottom: 15px;
+    }
+    
+    .user-profile {
+        gap: 15px;
+    }
+    
+    .modes-title {
+        font-size: 15px;
+        margin-bottom: 20px;
+    }
+    
+    /* Popups plus adaptés */
+    .popup-container {
+        width: 95%;
+        max-width: none;
+        margin: 10px;
+        padding: 25px 20px;
+    }
+    
+    .avatars-grid {
+        grid-template-columns: repeat(3, 1fr);
+        gap: 12px;
+    }
+    
+    .avatar-option img {
+        width: 75px;
+        height: 75px;
+    }
+    
+    .popup-header h3 {
+        font-size: 13px;
+    }
+    
+    .name-input {
+        padding: 12px;
+        font-size: 14px;
+    }
+    
+    /* Boutons plus touch-friendly */
+    .edit-name-btn {
+        padding: 10px 15px;
+        font-size: 14px;
+        min-height: 44px; /* Apple recommande 44px minimum */
+    }
+    
+    .logout-btn {
+        padding: 15px 30px;
+        font-size: 13px;
+        min-height: 44px;
+    }
+    
+    .save-avatar-btn, .save-name-btn {
+        padding: 15px 25px;
+        font-size: 13px;
+        min-height: 44px;
+    }
+    
+    .cancel-btn {
+        padding: 13px 20px;
+        font-size: 12px;
+        min-height: 44px;
+    }
+}
+
+/* Mobile Standard (480px et moins) - Vos règles existantes améliorées */
+@media (max-width: 480px) {
+    .home-container {
+        padding: 15px 10px;
+        gap: 20px;
+    }
+    
+    .simon-mini {
+        width: 65px;
+        height: 65px;
+    }
+    
+    .logo-title {
+        font-size: 18px;
+        line-height: 1.3;
+        padding: 0 10px; /* Évite le débordement */
+    }
+    
+    .avatar-container {
+        width: 100px;
+        height: 100px;
+    }
+    
+    .user-name {
+        font-size: 20px;
+        word-break: break-word; /* Évite le débordement des longs noms */
+    }
+    
+    .modes-container {
+        max-width: 300px;
+    }
+    
+    .mode-card {
+        padding: 20px 15px;
+    }
+    
+    .mode-icon {
+        font-size: 38px;
+        margin-bottom: 12px;
+    }
+    
+    .mode-title {
+        font-size: 12px;
+        margin-bottom: 8px;
+    }
+    
+    .mode-description {
+        font-size: 10px;
+        line-height: 1.3;
+    }
+    
+    /* Popups optimisés mobile */
+    .popup-container {
+        padding: 20px 15px;
+        border-radius: 12px;
+    }
+    
+    .avatars-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 15px;
+        justify-items: center;
+    }
+    
+    .avatar-option img {
+        width: 70px;
+        height: 70px;
+    }
+    
+    .popup-footer {
+        flex-direction: column;
+        gap: 10px;
+    }
+    
+    .popup-footer button {
+        width: 100%;
+    }
+}
+
+/* Mobile Petit (360px et moins) - Vos règles existantes améliorées */
+@media (max-width: 360px) {
+    .home-container {
+        padding: 10px 8px;
+        gap: 18px;
+    }
+    
+    .simon-mini {
+        width: 55px;
+        height: 55px;
+    }
+    
+    .logo-title {
+        font-size: 16px;
+        line-height: 1.2;
+    }
+    
+    .avatar-container {
+        width: 90px;
+        height: 90px;
+    }
+    
+    .user-name {
+        font-size: 18px;
+    }
+    
+    .modes-title {
+        font-size: 13px;
+        margin-bottom: 15px;
+    }
+    
+    .mode-icon {
+        font-size: 32px;
+        margin-bottom: 10px;
+    }
+    
+    .mode-title {
+        font-size: 11px;
+    }
+    
+    .mode-description {
+        font-size: 9px;
+    }
+    
+    .edit-name-btn {
+        font-size: 12px;
+        padding: 8px 12px;
+    }
+    
+    .logout-btn {
+        padding: 12px 20px;
+        font-size: 11px;
+    }
+    
+    /* Grille d'avatars très compacte */
+    .avatars-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+    }
+    
+    .avatar-option img {
+        width: 60px;
+        height: 60px;
+    }
+    
+    .selection-check {
+        width: 20px;
+        height: 20px;
+        font-size: 12px;
+    }
+}
+
+/* === NOUVELLES RÈGLES POUR TRÈS PETITS ÉCRANS === */
+
+/* Mobile Très Petit (320px et moins) */
+@media (max-width: 320px) {
+    .home-container {
+        padding: 8px 5px;
+        gap: 15px;
+    }
+    
+    .simon-mini {
+        width: 50px;
+        height: 50px;
+    }
+    
+    .logo-title {
+        font-size: 14px;
+        line-height: 1.2;
+    }
+    
+    .avatar-container {
+        width: 80px;
+        height: 80px;
+    }
+    
+    .user-name {
+        font-size: 16px;
+    }
+    
+    .mode-card {
+        padding: 15px 10px;
+    }
+    
+    .mode-icon {
+        font-size: 28px;
+    }
+    
+    .mode-title {
+        font-size: 10px;
+    }
+    
+    .popup-container {
+        padding: 15px 10px;
+        margin: 5px;
+    }
+    
+    .avatars-grid {
+        gap: 8px;
+    }
+    
+    .avatar-option img {
+        width: 55px;
+        height: 55px;
+    }
+}
+
+/* === OPTIMISATIONS TOUCH ET ACCESSIBILITÉ === */
+
+/* Améliorer l'expérience tactile */
+@media (max-width: 768px) {
+    /* Zones tactiles plus grandes */
+    .mode-card {
+        min-height: 120px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+    }
+    
+    .avatar-option {
+        min-height: 44px;
+        min-width: 44px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    
+    /* Améliorer la lisibilité */
+    .mode-description {
+        line-height: 1.4;
+    }
+    
+    .name-rules {
+        line-height: 1.3;
+    }
+    
+    /* Scroll plus fluide */
+    .popup-container {
+        max-height: 90vh;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+    
+    /* Réduire les animations pour économiser la batterie */
+    @media (prefers-reduced-motion: reduce) {
+        .particle,
+        .gaming-background::before,
+        .gaming-background::after,
+        .grid-overlay {
+            animation: none !important;
+        }
+        
+        .mode-icon {
+            animation: none !important;
+        }
+        
+        .logo-title {
+            animation: none !important;
+        }
+    }
+}
+
+/* === ORIENTATION LANDSCAPE SUR MOBILE === */
+@media (max-width: 768px) and (orientation: landscape) {
+    body {
+        padding: 10px 0;
+    }
+    
+    .home-container {
+        flex-direction: row;
+        flex-wrap: wrap;
+        justify-content: space-around;
+        align-items: flex-start;
+        gap: 20px;
+        max-width: 100%;
+        padding: 10px 20px;
+    }
+    
+    .game-logo {
+        order: 1;
+        flex: 1 1 auto;
+        min-width: 200px;
+    }
+    
+    .user-profile {
+        order: 2;
+        flex: 1 1 auto;
+        min-width: 200px;
+    }
+    
+    .game-modes {
+        order: 3;
+        flex: 1 1 100%;
+    }
+    
+    .logout-section {
+        order: 4;
+        flex: 1 1 100%;
+        text-align: center;
+        margin-top: 10px;
+    }
+    
+    .modes-container {
+        grid-template-columns: 1fr 1fr;
+        max-width: 500px;
+    }
+}
+
+/* === FIXES POUR SAFARIS ET WEBKIT === */
+@supports (-webkit-appearance: none) {
+    .name-input {
+        -webkit-appearance: none;
+        border-radius: 8px;
+    }
+    
+    .mode-card,
+    .popup-container {
+        -webkit-transform: translate3d(0, 0, 0);
+        transform: translate3d(0, 0, 0);
+    }
+}
+
+/* === OPTIMISATION PERFORMANCE MOBILE === */
+@media (max-width: 768px) {
+    /* Utiliser transform au lieu de margin/padding pour les animations */
+    .mode-card:hover {
+        transform: translateY(-3px) scale(1.02);
+    }
+    
+    .avatar-container:hover {
+        transform: scale(1.03);
+    }
+    
+    /* Optimiser les rendus */
+    .gaming-background,
+    .pixel-particles,
+    .grid-overlay {
+        will-change: transform;
+        transform: translate3d(0, 0, 0);
     }
 }

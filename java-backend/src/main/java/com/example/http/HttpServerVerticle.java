@@ -14,6 +14,7 @@ import io.vertx.mqtt.MqttClient;
 import io.vertx.mqtt.MqttClientOptions;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
+import io.vertx.core.http.HttpMethod;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -42,14 +43,52 @@ public class HttpServerVerticle extends AbstractVerticle {
        
        // CORS Configuration
 
-        Set<String> allowedHeaders = Set.of(
-            "x-requested-with",
-            "Access-Control-Allow-Origin",
-            "origin",
-            "Content-Type",
-            "accept"
-        );
-        router.route().handler(CorsHandler.create().allowedHeaders(allowedHeaders));
+       Set<String> allowedHeaders = Set.of(
+    "x-requested-with",
+    "Access-Control-Allow-Origin",
+    "origin",
+    "Content-Type",
+    "accept",
+    "authorization"
+);
+
+Set<HttpMethod> allowedMethods = Set.of(
+    HttpMethod.GET, 
+    HttpMethod.POST, 
+    HttpMethod.PUT, 
+    HttpMethod.DELETE, 
+    HttpMethod.OPTIONS
+);
+CorsHandler corsHandler = CorsHandler.create(".*")  // Pattern pour tous les domaines
+    .allowedMethod(HttpMethod.GET)
+    .allowedMethod(HttpMethod.POST)
+    .allowedMethod(HttpMethod.PUT)         // ← CRITIQUE
+    .allowedMethod(HttpMethod.DELETE)
+    .allowedMethod(HttpMethod.OPTIONS)     // ← CRITIQUE
+    .allowedHeader("Access-Control-Allow-Headers")
+    .allowedHeader("Content-Type")
+    .allowedHeader("Access-Control-Allow-Method")
+    .allowedHeader("Access-Control-Allow-Origin")
+    .allowedHeader("Access-Control-Allow-Credentials")
+    .allowedHeader("x-requested-with")
+    .allowedHeader("origin")
+    .allowedHeader("accept")
+    .allowedHeader("authorization");
+
+router.route().handler(corsHandler);
+
+// Handler OPTIONS manuel pour être absolument sûr
+router.options("/*").handler(ctx -> {
+    logger.info("🔧 OPTIONS request pour: {}", ctx.request().path());
+    
+    ctx.response()
+        .putHeader("Access-Control-Allow-Origin", "*")
+        .putHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+        .putHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, x-requested-with, origin, accept")
+        .putHeader("Access-Control-Max-Age", "86400")
+        .setStatusCode(204)
+        .end();
+});
 
         vertx.createHttpServer()
             .requestHandler(router)
@@ -249,66 +288,208 @@ public class HttpServerVerticle extends AbstractVerticle {
             });
     }
 
-    // Route pour servir les images d'avatar
-    public void handleGetAvatar(RoutingContext ctx) {
-        String avatarId = ctx.pathParam("avatarId");
+    // Dans la méthode handleGetAvatar(), modifier la validation :
+// REMPLACER complètement votre méthode handleGetAvatar() par celle-ci :
+
+public void handleGetAvatar(RoutingContext ctx) {
+    String avatarId = ctx.pathParam("avatarId");
+    
+    logger.info("🎯 === DEMANDE AVATAR AVEC DEBUG COMPLET ===");
+    logger.info("🆔 Avatar ID: {}", avatarId);
+    
+    try {
+        int id = Integer.parseInt(avatarId);
         
-        try {
-            int id = Integer.parseInt(avatarId);
+        if (id < 1 || id > 9) {
+            logger.warn("❌ ID invalide: {}", id);
+            ctx.response().setStatusCode(404).end("Avatar not found");
+            return;
+        }
+
+        // TOUS les chemins possibles à tester
+        String[] allPossiblePaths = {
+            // Chemins relatifs depuis le répertoire de travail
+            "src/main/java/com/example/avatars/" + id + ".jpeg",
+            "java-backend/src/main/java/com/example/avatars/" + id + ".jpeg",
+            "./src/main/java/com/example/avatars/" + id + ".jpeg",
             
-            // Validation de l'ID avatar
-            if (id < 1 || id > 10) {
-                ctx.response()
-                   .setStatusCode(404)
-                   .end("Avatar not found");
-                return;
+            // Chemins absolus
+            "/home/alex-roy/Schreibtisch/Informatiksprojekt/group-53/java-backend/src/main/java/com/example/avatars/" + id + ".jpeg",
+            
+            // Autres possibilités
+            "avatars/" + id + ".jpeg",
+            "./avatars/" + id + ".jpeg",
+            "../avatars/" + id + ".jpeg",
+            
+            // Chemins depuis resources (au cas où)
+            "src/main/resources/avatars/" + id + ".jpeg",
+            
+            // Chemins depuis le dossier parent
+            "../java-backend/src/main/java/com/example/avatars/" + id + ".jpeg"
+        };
+
+        logger.info("📂 Répertoire de travail actuel: {}", System.getProperty("user.dir"));
+        
+        // Test de chaque chemin avec diagnostic complet
+        testAllPathsWithDiagnostic(ctx, allPossiblePaths, 0, id);
+        
+    } catch (NumberFormatException e) {
+        logger.error("❌ Format ID invalide: {}", avatarId);
+        ctx.response().setStatusCode(400).end("Invalid avatar ID format");
+    }
+}
+
+// Méthode de diagnostic complète
+private void testAllPathsWithDiagnostic(RoutingContext ctx, String[] paths, int index, int avatarId) {
+    if (index >= paths.length) {
+        logger.error("💥 AUCUN FICHIER TROUVÉ! Génération SVG par défaut");
+        logger.info("📋 === RÉSUMÉ DES TENTATIVES ===");
+        for (int i = 0; i < paths.length; i++) {
+            logger.info("❌ Chemin [{}]: {}", i + 1, paths[i]);
+        }
+        logger.info("📋 === FIN RÉSUMÉ ===");
+        
+        // Servir SVG par défaut
+        serveDefaultSvgAvatar(ctx, avatarId);
+        return;
+    }
+
+    String currentPath = paths[index];
+    logger.info("🔍 TEST [{}]/[{}]: {}", index + 1, paths.length, currentPath);
+
+    // Test existence du fichier
+    vertx.fileSystem().exists(currentPath, existsResult -> {
+        if (existsResult.succeeded()) {
+            if (existsResult.result()) {
+                logger.info("✅ FICHIER EXISTE au chemin [{}]!", index + 1);
+                
+                // Le fichier existe, essayer de le lire
+                vertx.fileSystem().readFile(currentPath, readResult -> {
+                    if (readResult.succeeded()) {
+                        logger.info("🎉 SUCCÈS TOTAL! Avatar {} servi depuis: {}", avatarId, currentPath);
+                        
+                        ctx.response()
+                           .putHeader("Content-Type", "image/jpeg")
+                           .putHeader("Cache-Control", "public, max-age=86400")
+                           .putHeader("Access-Control-Allow-Origin", "*")
+                           .putHeader("Access-Control-Allow-Methods", "GET")
+                           .putHeader("Access-Control-Allow-Headers", "Content-Type")
+                           .end(readResult.result());
+                    } else {
+                        logger.error("❌ Fichier existe mais erreur lecture [{}]: {}", 
+                                   index + 1, readResult.cause().getMessage());
+                        // Continuer avec le chemin suivant
+                        testAllPathsWithDiagnostic(ctx, paths, index + 1, avatarId);
+                    }
+                });
+            } else {
+                logger.warn("❌ Fichier n'existe pas [{}]: {}", index + 1, currentPath);
+                // Continuer avec le chemin suivant
+                testAllPathsWithDiagnostic(ctx, paths, index + 1, avatarId);
             }
+        } else {
+            logger.error("❌ Erreur test existence [{}]: {}", index + 1, existsResult.cause().getMessage());
+            // Continuer avec le chemin suivant
+            testAllPathsWithDiagnostic(ctx, paths, index + 1, avatarId);
+        }
+    });
+}
 
-            // Chemin vers le fichier avatar
-            String avatarPath = "/avatars/" + id + ".jpeg";
-            
-            // Servir le fichier depuis les ressources
-            vertx.fileSystem().readFile("src/main/java/com/example" + avatarPath, fileResult -> {
-                if (fileResult.succeeded()) {
-                    ctx.response()
-                       .putHeader("Content-Type", "image/jpeg")
-                       .putHeader("Cache-Control", "public, max-age=86400") // Cache 24h
-                       .end(fileResult.result());
-                } else {
-                    // Si le fichier n'existe pas, servir un avatar par défaut
-                    ctx.response()
-                       .setStatusCode(404)
-                       .end("Avatar image not found");
-                }
-            });
+// Méthode récursive pour tester les chemins
+private void tryServeAvatar(RoutingContext ctx, String[] paths, int index, int avatarId) {
+    if (index >= paths.length) {
+        // Aucun fichier trouvé, servir un avatar SVG par défaut
+        logger.info("🎨 Aucun fichier image trouvé, génération SVG pour avatar {}", avatarId);
+        serveDefaultSvgAvatar(ctx, avatarId);
+        return;
+    }
 
-        } catch (NumberFormatException e) {
+    String currentPath = paths[index];
+    logger.info("🔍 Test chemin [{}]: {}", index + 1, currentPath);
+
+    vertx.fileSystem().readFile(currentPath, result -> {
+        if (result.succeeded()) {
+            logger.info("✅ SUCCÈS! Avatar {} trouvé au chemin: {}", avatarId, currentPath);
             ctx.response()
-               .setStatusCode(400)
-               .end("Invalid avatar ID format");
+               .putHeader("Content-Type", "image/jpeg")
+               .putHeader("Cache-Control", "public, max-age=86400")
+               .putHeader("Access-Control-Allow-Origin", "*")
+               .putHeader("Access-Control-Allow-Methods", "GET")
+               .putHeader("Access-Control-Allow-Headers", "Content-Type")
+               .end(result.result());
+        } else {
+            logger.warn("❌ Chemin [{}] échoué: {}", index + 1, result.cause().getMessage());
+            // Essayer le chemin suivant
+            tryServeAvatar(ctx, paths, index + 1, avatarId);
         }
+    });
+}
+
+// Avatar SVG par défaut
+private void serveDefaultSvgAvatar(RoutingContext ctx, int avatarId) {
+    // Couleurs différentes pour chaque avatar
+    String[] colors = {
+        "#FF5722", // Rouge-Orange (1)
+        "#4CAF50", // Vert (2) 
+        "#2196F3", // Bleu (3)
+        "#FF9800", // Orange (4)
+        "#9C27B0", // Violet (5)
+        "#607D8B", // Bleu-Gris (6)
+        "#795548", // Marron (7)
+        "#E91E63", // Rose (8)
+        "#009688"  // Turquoise (9)
+    };
+    
+    String color = colors[(avatarId - 1) % colors.length];
+    
+    // SVG avec dégradé et style moderne
+    String avatarSvg = String.format("""
+        <svg width="100" height="100" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+                <radialGradient id="grad%d" cx="50%%" cy="30%%" r="70%%">
+                    <stop offset="0%%" style="stop-color:%s;stop-opacity:1" />
+                    <stop offset="100%%" style="stop-color:%s;stop-opacity:0.7" />
+                </radialGradient>
+                <filter id="shadow%d">
+                    <feDropShadow dx="2" dy="2" stdDeviation="3" flood-opacity="0.3"/>
+                </filter>
+            </defs>
+            <circle cx="50" cy="50" r="45" fill="url(#grad%d)" stroke="#ffffff" stroke-width="3" filter="url(#shadow%d)"/>
+            <text x="50" y="65" font-family="Arial, sans-serif" font-size="28" font-weight="bold" fill="white" text-anchor="middle" filter="url(#shadow%d)">%d</text>
+        </svg>
+        """, avatarId, color, color, avatarId, avatarId, avatarId, avatarId, avatarId);
+    
+    logger.info("✅ Avatar SVG par défaut généré pour ID: {} avec couleur: {}", avatarId, color);
+    
+    ctx.response()
+       .putHeader("Content-Type", "image/svg+xml")
+       .putHeader("Cache-Control", "public, max-age=3600")
+       .putHeader("Access-Control-Allow-Origin", "*")
+       .putHeader("Access-Control-Allow-Methods", "GET")
+       .putHeader("Access-Control-Allow-Headers", "Content-Type")
+       .end(avatarSvg);
+}
+// Dans la méthode handleListAvatars(), modifier aussi :
+public void handleListAvatars(RoutingContext ctx) {
+    JsonArray avatars = new JsonArray();
+    
+    // CORRIGÉ: Générer avatars 1-9 (au lieu de 1-10)
+    for (int i = 1; i <= 9; i++) {
+        JsonObject avatar = new JsonObject()
+            .put("id", i)
+            .put("name", "Avatar " + i)
+            .put("url", "/api/avatars/" + i);
+        avatars.add(avatar);
     }
 
-    // Route pour lister tous les avatars disponibles
-    public void handleListAvatars(RoutingContext ctx) {
-        JsonArray avatars = new JsonArray();
-        
-        // Supposons que nous avons 10 avatars (1.jpeg à 10.jpeg)
-        for (int i = 1; i <= 10; i++) {
-            JsonObject avatar = new JsonObject()
-                .put("id", i)
-                .put("name", "Avatar " + i)
-                .put("url", "/api/avatars/" + i);
-            avatars.add(avatar);
-        }
-
-        ctx.response()
-           .putHeader("Content-Type", "application/json")
-           .end(new JsonObject()
-               .put("avatars", avatars)
-               .put("count", 10)
-               .encode());
-    }
+    ctx.response()
+       .putHeader("Content-Type", "application/json")
+       .putHeader("Access-Control-Allow-Origin", "*") // CORS
+       .end(new JsonObject()
+           .put("avatars", avatars)
+           .put("count", 9) // Corrigé
+           .encode());
+}
 
     // Route pour récupérer le profil d'un joueur
     public void handleGetPlayerProfile(RoutingContext ctx) {
@@ -378,37 +559,59 @@ public class HttpServerVerticle extends AbstractVerticle {
     }
 
     public void handleUserLogin(RoutingContext ctx) {
-        JsonObject body = ctx.body().asJsonObject();
-
-        if (body == null || !body.containsKey("username") || !body.containsKey("password")) {
-            ctx.response()
-               .setStatusCode(400)
-               .end(new JsonObject().put("error", "Missing username or password").encode());
-            return;
-        }
-
-        String username = body.getString("username");
-        String password = body.getString("password");
-
-        DatabaseClient.authenticateUser(username, password)
-            .onSuccess(authenticated -> {
-                if (authenticated) {
-                    ctx.response()
-                       .setStatusCode(200)
-                       .end(new JsonObject().put("message", "Login successful").encode());
-                } else {
-                    ctx.response()
-                       .setStatusCode(401)
-                       .end(new JsonObject().put("error", "Invalid username or password").encode());
-                }
-            })
-            .onFailure(err -> {
-                logger.error("Error during login for user '{}': {}", username, err.getMessage());
-                ctx.response()
-                   .setStatusCode(500)
-                   .end(new JsonObject().put("error", "Failed to authenticate user").encode());
-            });
+    JsonObject body = ctx.body().asJsonObject();
+    if (body == null || !body.containsKey("username") || !body.containsKey("password")) {
+        ctx.response()
+            .setStatusCode(400)
+            .end(new JsonObject().put("error", "Missing username or password").encode());
+        return;
     }
+    
+    String username = body.getString("username");
+    String password = body.getString("password");
+    
+    // VERSION PLUS SIMPLE: Étapes séparées
+    DatabaseClient.authenticateUser(username, password)
+        .onSuccess(authenticated -> {
+            if (authenticated) {
+                // Si authentifié, récupérer le profil
+                DatabaseClient.getPlayerProfileByUsername(username)
+                    .onSuccess(playerProfile -> {
+                        // Succès: retourner les données avec playerId
+                        JsonObject response = new JsonObject()
+                            .put("message", "Login successful")
+                            .put("success", true)
+                            .put("playerId", playerProfile.getInteger("playerId"))
+                            .put("username", username);
+                        
+                        ctx.response()
+                            .setStatusCode(200)
+                            .putHeader("Content-Type", "application/json")
+                            .end(response.encode());
+                            
+                        logger.info("✅ User '{}' logged in successfully with playerId: {}", 
+                                   username, playerProfile.getInteger("playerId"));
+                    })
+                    .onFailure(err -> {
+                        logger.error("Error getting profile for user '{}': {}", username, err.getMessage());
+                        ctx.response()
+                            .setStatusCode(500)
+                            .end(new JsonObject().put("error", "Failed to get user profile").encode());
+                    });
+            } else {
+                // Échec de l'authentification
+                ctx.response()
+                    .setStatusCode(401)
+                    .end(new JsonObject().put("error", "Invalid username or password").encode());
+            }
+        })
+        .onFailure(err -> {
+            logger.error("Error during login for user '{}': {}", username, err.getMessage());
+            ctx.response()
+                .setStatusCode(500)
+                .end(new JsonObject().put("error", "Failed to authenticate user").encode());
+        });
+}
 
     public void sendSequence(List<Integer> sequence) {
         if (mqttClient == null || !mqttClient.isConnected()) {

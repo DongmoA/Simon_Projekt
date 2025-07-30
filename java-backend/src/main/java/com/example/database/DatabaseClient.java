@@ -11,6 +11,7 @@ import io.vertx.core.Vertx;
 import io.vertx.core.json.JsonObject;
 import io.vertx.jdbcclient.JDBCPool;
 import io.vertx.sqlclient.PoolOptions;
+import io.vertx.core.Promise;
 
 import io.vertx.sqlclient.Row;
 import io.vertx.sqlclient.Tuple;
@@ -107,6 +108,9 @@ public static Future<Boolean> updateUsername(int playerId, String newUsername) {
     
     return promise.future();
 }
+
+
+
 
 /**
  * Update the avatar of the Player 
@@ -240,6 +244,39 @@ public static Future<JsonObject> getPlayerProfile(int playerId) {
                 });
     }
 
-
+/**
+ * Récupérer le profil d'un joueur par son username
+ * NOUVELLE MÉTHODE À AJOUTER dans DatabaseClient.java
+ */
+public static Future<JsonObject> getPlayerProfileByUsername(String username) {
+    Promise<JsonObject> promise = Promise.promise();
+    
+    String sql = "SELECT PID, username, avatar FROM Players WHERE username = ?";
+    
+    getInstance().preparedQuery(sql)
+        .execute(Tuple.of(username))
+        .onSuccess(rows -> {
+            if (rows.size() > 0) {
+                Row row = rows.iterator().next();
+                JsonObject player = new JsonObject()
+                    .put("playerId", row.getInteger("PID"))  // Important: playerId
+                    .put("username", row.getString("username"))
+                    .put("avatar", row.getInteger("avatar"))
+                    .put("avatarUrl", "/api/avatars/" + row.getInteger("avatar"));
+                
+                promise.complete(player);
+                logger.info("Player profile retrieved by username: {}", username);
+            } else {
+                promise.fail("Player not found with username: " + username);
+                logger.warn("Player not found with username: {}", username);
+            }
+        })
+        .onFailure(err -> {
+            logger.error("Database error getting player profile by username '{}': {}", username, err.getMessage());
+            promise.fail(err);
+        });
+    
+    return promise.future();
+}
 
 }
