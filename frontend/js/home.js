@@ -735,7 +735,7 @@ loadLocalUserData() {
             localStorage.removeItem('userAvatar');
             
             // Rediriger vers la page de connexion
-            window.location.href = '/ogin2.html';
+            window.location.href = '/login2.html';
         }
     }
 

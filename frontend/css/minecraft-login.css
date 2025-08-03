@@ -23,7 +23,6 @@
     
     /* Polices gaming */
     --font-pixel: 'Press Start 2P', monospace;
-
     --font-tech: 'Orbitron', monospace;
 }
 
@@ -35,9 +34,13 @@ body {
     display: flex;
     align-items: center;
     justify-content: center;
-    overflow: hidden;
+    /* IMPORTANT: Permettre le scroll sur mobile */
+    overflow-x: hidden;
+    overflow-y: auto;
     position: relative;
     color: var(--text-primary);
+    /* Padding pour éviter que le contenu touche les bords sur mobile */
+    padding: 10px;
 }
 
 body::before {
@@ -127,13 +130,17 @@ body::before {
     }
 }
 
-/* Conteneur principal */
+/* Conteneur principal - RESPONSIVE */
 .game-container {
     width: 100%;
     max-width: 500px;
     padding: 20px;
     position: relative;
     z-index: 10;
+    /* Permettre au contenu de s'adapter à la hauteur */
+    min-height: auto;
+    /* Centrage vertical flexible */
+    margin: auto;
 }
 
 /* Header du jeu */
@@ -146,10 +153,10 @@ body::before {
     position: relative;
 }
 
-/* Simon Board - Style Gaming */
+/* Simon Board - Style Gaming RESPONSIVE */
 .simon-board {
-    width: 180px;
-    height: 180px;
+    width: min(180px, 50vw);
+    height: min(180px, 50vw);
     margin: 0 auto 30px;
     position: relative;
     display: grid;
@@ -173,6 +180,8 @@ body::before {
     display: flex;
     align-items: center;
     justify-content: center;
+    /* Touch-friendly sur mobile */
+    min-height: 44px;
 }
 
 .simon-quarter.red-quarter {
@@ -214,7 +223,7 @@ body::before {
 
 .quarter-number {
     font-family: var(--font-pixel);
-    font-size: 16px;
+    font-size: clamp(12px, 3vw, 16px);
     color: white;
     text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
 }
@@ -224,8 +233,8 @@ body::before {
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
-    width: 60px;
-    height: 60px;
+    width: min(60px, 15vw);
+    height: min(60px, 15vw);
     background: var(--panel-bg);
     border: 3px solid var(--border-light);
     border-radius: 50%;
@@ -245,6 +254,9 @@ body::before {
     justify-content: center;
     cursor: pointer;
     transition: all 0.3s ease;
+    /* Touch-friendly */
+    min-height: 44px;
+    min-width: 44px;
 }
 
 .center-button:hover {
@@ -254,16 +266,16 @@ body::before {
 
 .start-text {
     font-family: var(--font-pixel);
-    font-size: 8px;
+    font-size: clamp(6px, 2vw, 8px);
     color: var(--accent-cyan);
     text-shadow: 0 0 5px var(--accent-cyan);
 }
 
-/* Titre principal */
+/* Titre principal RESPONSIVE */
 .game-title {
     position: relative;
     font-family: var(--font-pixel);
-    font-size: 24px;
+    font-size: clamp(18px, 5vw, 24px);
     margin-bottom: 10px;
     letter-spacing: 2px;
 }
@@ -297,22 +309,24 @@ body::before {
 
 .game-subtitle {
     font-family: var(--font-tech);
-    font-size: 12px;
+    font-size: clamp(10px, 3vw, 12px);
     color: var(--text-secondary);
     letter-spacing: 1px;
     text-transform: uppercase;
 }
 
-/* Panel de connexion */
+/* Panel de connexion RESPONSIVE */
 .login-panel {
     background: var(--panel-bg);
     border: 3px solid var(--border-light);
     border-radius: 15px;
-    padding: 30px;
+    padding: clamp(20px, 5vw, 30px);
     position: relative;
     box-shadow: 
         0 10px 30px rgba(0, 0, 0, 0.5),
         inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    /* S'assurer qu'il ne dépasse pas l'écran */
+    max-width: 100%;
 }
 
 .login-panel::before {
@@ -338,12 +352,12 @@ body::before {
 
 .panel-header {
     text-align: center;
-    margin-bottom: 30px;
+    margin-bottom: clamp(20px, 5vw, 30px);
 }
 
 .panel-title {
     font-family: var(--font-pixel);
-    font-size: 16px;
+    font-size: clamp(14px, 4vw, 16px);
     color: var(--accent-cyan);
     margin-bottom: 15px;
     text-shadow: 0 0 10px var(--accent-cyan);
@@ -357,7 +371,7 @@ body::before {
 }
 
 .deco-line {
-    width: 40px;
+    width: clamp(30px, 10vw, 40px);
     height: 2px;
     background: linear-gradient(90deg, transparent, var(--accent-cyan), transparent);
 }
@@ -375,7 +389,7 @@ body::before {
     50% { transform: scale(1.3); }
 }
 
-/* Messages d'erreur */
+/* Messages d'erreur RESPONSIVE */
 .error-display {
     display: none;
     background: linear-gradient(135deg, #ff3333, #cc0000);
@@ -385,7 +399,7 @@ body::before {
     margin-bottom: 20px;
     border: 2px solid #ff6666;
     font-family: var(--font-tech);
-    font-size: 12px;
+    font-size: clamp(10px, 3vw, 12px);
     text-align: center;
     box-shadow: 0 0 15px rgba(255, 51, 51, 0.5);
 }
@@ -399,7 +413,7 @@ body::before {
 }
 
 .error-icon {
-    font-size: 16px;
+    font-size: clamp(14px, 4vw, 16px);
     animation: errorBlink 1s ease-in-out infinite;
 }
 
@@ -414,15 +428,15 @@ body::before {
     50% { opacity: 0.5; }
 }
 
-/* Champs de saisie */
+/* Champs de saisie RESPONSIVE */
 .input-block {
-    margin-bottom: 25px;
+    margin-bottom: clamp(20px, 5vw, 25px);
 }
 
 .input-label {
     display: block;
     font-family: var(--font-pixel);
-    font-size: 10px;
+    font-size: clamp(8px, 2.5vw, 10px);
     color: var(--accent-cyan);
     margin-bottom: 8px;
     text-shadow: 0 0 5px var(--accent-cyan);
@@ -435,15 +449,17 @@ body::before {
 
 .game-input {
     width: 100%;
-    padding: 15px 20px;
+    padding: clamp(12px, 3vw, 15px) clamp(15px, 4vw, 20px);
     background: var(--bg-gray);
     border: 2px solid var(--border-light);
     border-radius: 8px;
     color: var(--text-primary);
     font-family: var(--font-tech);
-    font-size: 14px;
+    font-size: clamp(12px, 3.5vw, 14px);
     transition: all 0.3s ease;
     outline: none;
+    /* Touch-friendly sur mobile */
+    min-height: 44px;
 }
 
 .game-input:focus {
@@ -485,17 +501,23 @@ body::before {
     border: none;
     color: var(--text-secondary);
     cursor: pointer;
-    font-size: 16px;
+    font-size: clamp(14px, 4vw, 16px);
     transition: color 0.3s ease;
+    /* Touch-friendly */
+    min-width: 44px;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
 
 .password-eye:hover {
     color: var(--accent-cyan);
 }
 
-/* Options */
+/* Options RESPONSIVE */
 .options-row {
-    margin-bottom: 30px;
+    margin-bottom: clamp(25px, 6vw, 30px);
 }
 
 .checkbox-container {
@@ -503,8 +525,10 @@ body::before {
     align-items: center;
     cursor: pointer;
     font-family: var(--font-tech);
-    font-size: 12px;
+    font-size: clamp(10px, 3vw, 12px);
     color: var(--text-secondary);
+    /* Touch-friendly */
+    min-height: 44px;
 }
 
 .checkbox-container input[type="checkbox"] {
@@ -512,8 +536,8 @@ body::before {
 }
 
 .checkbox-custom {
-    width: 20px;
-    height: 20px;
+    width: clamp(18px, 5vw, 20px);
+    height: clamp(18px, 5vw, 20px);
     border: 2px solid var(--border-light);
     border-radius: 4px;
     margin-right: 12px;
@@ -522,6 +546,7 @@ body::before {
     justify-content: center;
     background: var(--bg-gray);
     transition: all 0.3s ease;
+    flex-shrink: 0;
 }
 
 .checkbox-container input:checked + .checkbox-custom {
@@ -535,24 +560,27 @@ body::before {
     font-weight: bold;
     opacity: 0;
     transition: opacity 0.3s ease;
+    font-size: clamp(10px, 3vw, 12px);
 }
 
 .checkbox-container input:checked + .checkbox-custom .checkbox-inner {
     opacity: 1;
 }
 
-/* Bouton principal */
+/* Bouton principal RESPONSIVE */
 .game-button {
     width: 100%;
-    height: 50px;
+    height: clamp(45px, 12vw, 50px);
     background: none;
     border: none;
     position: relative;
     cursor: pointer;
     font-family: var(--font-pixel);
-    font-size: 12px;
+    font-size: clamp(10px, 3vw, 12px);
     margin-bottom: 25px;
     transition: transform 0.1s ease;
+    /* Touch-friendly */
+    min-height: 44px;
 }
 
 .game-button:hover {
@@ -633,15 +661,16 @@ body::before {
     }
 }
 
-/* Footer du panel */
+/* Footer du panel RESPONSIVE */
 .panel-footer {
     text-align: center;
 }
 
 .register-prompt {
     font-family: var(--font-tech);
-    font-size: 12px;
+    font-size: clamp(10px, 3vw, 12px);
     color: var(--text-secondary);
+    line-height: 1.4;
 }
 
 .register-link {
@@ -656,7 +685,7 @@ body::before {
     text-shadow: 0 0 8px var(--accent-cyan);
 }
 
-/* Effets visuels */
+/* Effets visuels RESPONSIVE */
 .visual-effects {
     position: fixed;
     top: 0;
@@ -669,8 +698,8 @@ body::before {
 
 .glow-effect {
     position: absolute;
-    width: 100px;
-    height: 100px;
+    width: clamp(60px, 15vw, 100px);
+    height: clamp(60px, 15vw, 100px);
     border-radius: 50%;
     opacity: 0.1;
     animation: glowFloat 6s ease-in-out infinite;
@@ -727,610 +756,142 @@ body.loaded .game-container {
     transition: all 0.8s ease-out;
 }
 
-/* AJOUTEZ ces améliorations responsive à la fin de votre CSS login existant */
+/* MEDIA QUERIES POUR MOBILE */
 
-/* === AMÉLIORATIONS RESPONSIVE LOGIN MOBILE === */
-
-/* Base responsive - Gestion du viewport mobile */
-@media (max-width: 768px) {
+/* Très petits écrans (iPhone SE, anciens Android) */
+@media (max-width: 375px) {
     body {
-        overflow-y: auto;
-        overflow-x: hidden;
-        padding: 20px 0;
-        min-height: 100vh;
+        padding: 5px;
     }
     
     .game-container {
-        max-width: 100%;
         padding: 15px;
-        min-height: calc(100vh - 40px);
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
     }
     
-    /* Réduction des effets visuels pour de meilleures performances */
-    .particles-container .particle {
-        animation-duration: 10s; /* Plus lent pour économiser la batterie */
+    .login-panel {
+        padding: 15px;
+        border-radius: 10px;
     }
     
-    .pixel-grid {
-        animation-duration: 6s;
-        opacity: 0.2; /* Moins visible pour réduire la distraction */
-    }
-}
-
-/* Tablette Portrait (768px et moins) */
-@media (max-width: 768px) {
     .game-header {
         margin-bottom: 30px;
     }
     
     .simon-board {
-        width: 160px;
-        height: 160px;
-        margin-bottom: 25px;
-    }
-    
-    .simon-center {
-        width: 50px;
-        height: 50px;
-    }
-    
-    .start-text {
-        font-size: 7px;
-    }
-    
-    .quarter-number {
-        font-size: 14px;
-    }
-    
-    .game-title {
-        font-size: 20px;
-    }
-    
-    .game-subtitle {
-        font-size: 11px;
-    }
-    
-    .login-panel {
-        padding: 25px 20px;
-        margin: 0 10px;
-    }
-    
-    .panel-title {
-        font-size: 15px;
-    }
-}
-
-/* Mobile Large (600px et moins) */
-@media (max-width: 600px) {
-    .simon-board {
-        width: 140px;
-        height: 140px;
-    }
-    
-    .simon-center {
-        width: 45px;
-        height: 45px;
-    }
-    
-    .quarter-number {
-        font-size: 12px;
-    }
-    
-    .game-title {
-        font-size: 18px;
-        letter-spacing: 1px;
-    }
-    
-    .login-panel {
-        padding: 20px 15px;
-    }
-    
-    .game-input {
-        padding: 12px 15px;
-        font-size: 13px;
-    }
-    
-    .input-label {
-        font-size: 9px;
-    }
-    
-    .game-button {
-        height: 48px; /* Touch-friendly */
-        font-size: 11px;
-    }
-    
-    .checkbox-custom {
-        width: 18px;
-        height: 18px;
-    }
-    
-    .checkbox-container {
-        font-size: 11px;
-    }
-    
-    .register-prompt {
-        font-size: 11px;
-    }
-}
-
-/* Mobile Standard (480px et moins) */
-@media (max-width: 480px) {
-    .game-container {
-        padding: 10px;
-    }
-    
-    .game-header {
-        margin-bottom: 25px;
-    }
-    
-    .simon-board {
-        width: 120px;
-        height: 120px;
-        margin-bottom: 20px;
-        gap: 3px;
-    }
-    
-    .simon-quarter {
-        border-radius: 8px;
-    }
-    
-    .simon-center {
-        width: 40px;
-        height: 40px;
-    }
-    
-    .start-text {
-        font-size: 6px;
-    }
-    
-    .quarter-number {
-        font-size: 10px;
-    }
-    
-    .game-title {
-        font-size: 16px;
-        margin-bottom: 8px;
-    }
-    
-    .title-shadow {
-        top: 2px;
-        left: 2px;
-    }
-    
-    .game-subtitle {
-        font-size: 10px;
-    }
-    
-    .login-panel {
-        padding: 20px 12px;
-        border-radius: 12px;
-        margin: 0 5px;
+        width: min(150px, 45vw);
+        height: min(150px, 45vw);
+        margin: 0 auto 20px;
     }
     
     .panel-header {
-        margin-bottom: 25px;
-    }
-    
-    .panel-title {
-        font-size: 14px;
-        margin-bottom: 12px;
-    }
-    
-    .deco-line {
-        width: 30px;
-    }
-    
-    .input-block {
         margin-bottom: 20px;
-    }
-    
-    .game-input {
-        padding: 10px 12px;
-        font-size: 12px;
-        border-radius: 6px;
-    }
-    
-    .input-label {
-        font-size: 8px;
-        margin-bottom: 6px;
-    }
-    
-    .password-eye {
-        right: 12px;
-        font-size: 14px;
-    }
-    
-    .options-row {
-        margin-bottom: 25px;
-    }
-    
-    .checkbox-custom {
-        width: 16px;
-        height: 16px;
-        margin-right: 10px;
-    }
-    
-    .checkbox-container {
-        font-size: 10px;
-    }
-    
-    .game-button {
-        height: 45px;
-        font-size: 10px;
-        margin-bottom: 20px;
-    }
-    
-    .btn-bg {
-        border-radius: 6px;
-    }
-    
-    .error-display {
-        padding: 12px;
-        font-size: 11px;
-        margin-bottom: 15px;
-    }
-    
-    .register-prompt,
-    .register-link {
-        font-size: 10px;
-    }
-    
-    /* Loader plus petit */
-    .loader-pixel {
-        width: 6px;
-        height: 6px;
-    }
-}
-
-/* Mobile Petit (360px et moins) */
-@media (max-width: 360px) {
-    .game-container {
-        padding: 8px;
-    }
-    
-    .simon-board {
-        width: 100px;
-        height: 100px;
-        gap: 2px;
-    }
-    
-    .simon-quarter {
-        border-radius: 6px;
-    }
-    
-    .simon-center {
-        width: 35px;
-        height: 35px;
-    }
-    
-    .start-text {
-        font-size: 5px;
-    }
-    
-    .quarter-number {
-        font-size: 8px;
-    }
-    
-    .game-title {
-        font-size: 14px;
-        letter-spacing: 0.5px;
-    }
-    
-    .game-subtitle {
-        font-size: 9px;
-    }
-    
-    .login-panel {
-        padding: 15px 10px;
-        border-radius: 10px;
-    }
-    
-    .panel-title {
-        font-size: 12px;
-    }
-    
-    .deco-line {
-        width: 25px;
-    }
-    
-    .deco-pixel {
-        width: 6px;
-        height: 6px;
     }
     
     .input-block {
         margin-bottom: 18px;
     }
     
-    .game-input {
-        padding: 8px 10px;
-        font-size: 11px;
-    }
-    
-    .input-label {
-        font-size: 7px;
-    }
-    
-    .game-button {
-        height: 42px;
-        font-size: 9px;
-    }
-    
-    .checkbox-custom {
-        width: 14px;
-        height: 14px;
-        margin-right: 8px;
-    }
-    
-    .checkbox-container {
-        font-size: 9px;
-    }
-    
-    .register-prompt,
-    .register-link {
-        font-size: 9px;
+    .options-row {
+        margin-bottom: 20px;
     }
 }
 
-/* Mobile Très Petit (320px et moins) */
-@media (max-width: 320px) {
-    .game-container {
-        padding: 5px;
-    }
-    
-    .simon-board {
-        width: 90px;
-        height: 90px;
-    }
-    
-    .simon-center {
-        width: 30px;
-        height: 30px;
-    }
-    
-    .start-text {
-        font-size: 4px;
+/* Écrans de smartphone en portrait */
+@media (max-width: 480px) {
+    .game-title {
+        margin-bottom: 8px;
     }
     
     .quarter-number {
-        font-size: 7px;
-    }
-    
-    .game-title {
         font-size: 12px;
     }
     
-    .login-panel {
-        padding: 12px 8px;
-    }
-    
-    .panel-title {
-        font-size: 11px;
-    }
-    
-    .game-input {
-        padding: 6px 8px;
-        font-size: 10px;
-    }
-    
-    .game-button {
-        height: 40px;
-        font-size: 8px;
+    .start-text {
+        font-size: 6px;
     }
 }
 
-/* === OPTIMISATIONS TOUCH ET ACCESSIBILITÉ === */
-
-/* Améliorer l'expérience tactile */
-@media (max-width: 768px) {
-    /* Zones tactiles plus grandes */
-    .simon-quarter {
-        min-height: 44px;
-        min-width: 44px;
-    }
-    
-    .game-button {
-        min-height: 44px; /* Apple recommande 44px minimum */
-    }
-    
-    .password-eye {
-        min-height: 44px;
-        min-width: 44px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-    }
-    
-    .checkbox-container {
-        min-height: 44px;
-        display: flex;
-        align-items: center;
-    }
-    
-    /* Améliorer la lisibilité */
-    .game-input {
-        line-height: 1.4;
-    }
-    
-    .register-prompt {
-        line-height: 1.4;
-    }
-    
-    /* Scroll plus fluide pour les inputs longs */
-    .login-panel {
-        max-height: 90vh;
-        overflow-y: auto;
-        -webkit-overflow-scrolling: touch;
-    }
-    
-    /* Réduire les animations pour économiser la batterie */
-    @media (prefers-reduced-motion: reduce) {
-        .particle,
-        .pixel-grid,
-        .borderGlow,
-        .titleGlow {
-            animation: none !important;
-        }
-        
-        .simon-quarter:hover,
-        .game-button:hover {
-            transform: none !important;
-        }
-    }
-}
-
-/* === ORIENTATION LANDSCAPE SUR MOBILE === */
-@media (max-width: 768px) and (orientation: landscape) {
+/* Écrans très courts (paysage mobile) */
+@media (max-height: 600px) {
     body {
-        padding: 10px 0;
-    }
-    
-    .game-container {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 20px;
-        align-items: center;
-        max-width: 100%;
-        padding: 10px 20px;
+        align-items: flex-start;
+        padding-top: 20px;
+        padding-bottom: 20px;
     }
     
     .game-header {
-        grid-column: 1;
-        margin-bottom: 0;
-    }
-    
-    .login-panel {
-        grid-column: 2;
-        margin: 0;
+        margin-bottom: 20px;
     }
     
     .simon-board {
-        width: 140px;
-        height: 140px;
+        margin: 0 auto 20px;
     }
     
-    .game-title {
-        font-size: 18px;
+    .panel-header {
+        margin-bottom: 15px;
+    }
+    
+    .input-block {
+        margin-bottom: 15px;
+    }
+    
+    .options-row {
+        margin-bottom: 20px;
     }
 }
 
-/* === AMÉLIORATION DES EFFETS VISUELS MOBILES === */
-@media (max-width: 768px) {
-    /* Particules moins nombreuses sur mobile */
-    .particle:nth-child(n+5) {
-        display: none;
-    }
-    
-    /* Effets de glow réduits */
-    .glow-effect {
-        width: 60px;
-        height: 60px;
-        opacity: 0.05;
-    }
-    
-    /* Simplifier les bordures animées */
-    .login-panel::before {
-        animation-duration: 5s; /* Plus lent */
-    }
-    
-    /* Optimiser les rendus */
-    .simon-board,
-    .login-panel,
-    .game-button {
-        will-change: transform;
-        transform: translate3d(0, 0, 0);
-    }
-}
-
-/* === FIXES POUR SAFARI ET WEBKIT === */
-@supports (-webkit-appearance: none) {
-    .game-input {
-        -webkit-appearance: none;
-        border-radius: 8px;
-    }
-    
-    .game-button,
-    .login-panel {
-        -webkit-transform: translate3d(0, 0, 0);
-        transform: translate3d(0, 0, 0);
-    }
-}
-
-/* === OPTIMISATION PERFORMANCE MOBILE === */
-@media (max-width: 768px) {
-    /* Utiliser transform au lieu de margin/padding pour les animations */
-    .simon-quarter:hover {
-        transform: scale(1.03) translate3d(0, 0, 0);
-    }
-    
-    .game-button:hover {
-        transform: translateY(-1px) translate3d(0, 0, 0);
-    }
-    
-    /* Désactiver les hover effects sur mobile */
-    @media (hover: none) {
-        .simon-quarter:hover,
-        .game-button:hover,
-        .register-link:hover,
-        .password-eye:hover {
-            transform: none;
-            box-shadow: none;
-            background: initial;
-            color: initial;
-        }
-        
-        .game-button:hover .btn-bg {
-            background: initial;
-            border-color: initial;
-            box-shadow: none;
-        }
-    }
-}
-
-/* === AMÉLIORATION DES FOCUS POUR ACCESSIBILITÉ === */
-@media (max-width: 768px) {
-    .game-input:focus,
-    .game-button:focus,
-    .checkbox-container:focus-within {
-        outline: 2px solid var(--accent-cyan);
-        outline-offset: 2px;
-    }
-    
-    .simon-quarter:focus {
-        outline: 3px solid var(--accent-cyan);
-        outline-offset: 3px;
-    }
-}
-
-/* === AJUSTEMENTS POUR TRÈS PETITS ÉCRANS === */
-@media (max-width: 280px) {
-    .game-container {
-        padding: 3px;
-    }
-    
+/* Écrans ultra-courts (paysage smartphone) */
+@media (max-height: 500px) {
     .simon-board {
-        width: 80px;
-        height: 80px;
+        width: min(120px, 35vw);
+        height: min(120px, 35vw);
+        margin: 0 auto 15px;
     }
     
-    .game-title {
+    .game-header {
+        margin-bottom: 15px;
+    }
+    
+    .simon-center {
+        width: min(40px, 12vw);
+        height: min(40px, 12vw);
+    }
+    
+    .quarter-number {
         font-size: 10px;
     }
     
-    .login-panel {
-        padding: 10px 6px;
+    .start-text {
+        font-size: 5px;
+    }
+}
+
+/* Améliorations pour le touch */
+@media (hover: none) and (pointer: coarse) {
+    /* Styles spécifiques pour les appareils tactiles */
+    .simon-quarter:hover {
+        transform: none;
     }
     
-    .game-input {
-        padding: 5px 6px;
-        font-size: 9px;
+    .simon-quarter:active {
+        transform: scale(0.95);
     }
     
-    .game-button {
-        height: 38px;
-        font-size: 7px;
+    .game-button:hover {
+        transform: none;
+    }
+    
+    .game-button:active {
+        transform: scale(0.98);
+    }
+    
+    .center-button:hover {
+        background: linear-gradient(135deg, #333, #555);
+        box-shadow: 0 0 15px rgba(0, 255, 255, 0.5);
+    }
+    
+    .register-link:hover {
+        color: var(--accent-cyan);
+        text-shadow: none;
     }
 }

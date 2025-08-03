@@ -64,6 +64,7 @@ CorsHandler corsHandler = CorsHandler.create(".*")  // Pattern pour tous les dom
     .allowedMethod(HttpMethod.POST)
     .allowedMethod(HttpMethod.PUT)         // ← CRITIQUE
     .allowedMethod(HttpMethod.DELETE)
+    
     .allowedMethod(HttpMethod.OPTIONS)     // ← CRITIQUE
     .allowedHeader("Access-Control-Allow-Headers")
     .allowedHeader("Content-Type")
@@ -661,4 +662,5 @@ public void handleListAvatars(RoutingContext ctx) {
         );
     }
 }
+
 

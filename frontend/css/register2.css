@@ -27,7 +27,7 @@
     --font-tech: 'Orbitron', monospace;
 }
 
-/* Corps principal */
+/* Corps principal - RESPONSIVE */
 body {
     font-family: var(--font-tech);
     background: linear-gradient(135deg, var(--bg-dark) 0%, #1a051a 30%, #0a1a1a 70%, var(--bg-dark) 100%);
@@ -35,9 +35,13 @@ body {
     display: flex;
     align-items: center;
     justify-content: center;
-    overflow: hidden;
+    /* IMPORTANT: Permettre le scroll sur mobile */
+    overflow-x: hidden;
+    overflow-y: auto;
     position: relative;
     color: var(--text-primary);
+    /* Padding pour éviter que le contenu touche les bords sur mobile */
+    padding: 10px;
 }
 
 body::before {
@@ -65,7 +69,7 @@ body::before {
     background-image: 
         linear-gradient(rgba(0, 255, 255, 0.02) 1px, transparent 1px),
         linear-gradient(90deg, rgba(0, 255, 255, 0.02) 1px, transparent 1px);
-    background-size: 25px 25px;
+    background-size: clamp(15px, 5vw, 25px) clamp(15px, 5vw, 25px);
     z-index: -1;
     animation: gridShift 8s linear infinite;
 }
@@ -88,8 +92,8 @@ body::before {
 
 .particle {
     position: absolute;
-    width: 6px;
-    height: 6px;
+    width: clamp(4px, 1.5vw, 6px);
+    height: clamp(4px, 1.5vw, 6px);
     animation: particleFloat 10s linear infinite;
 }
 
@@ -127,30 +131,34 @@ body::before {
     }
 }
 
-/* Conteneur principal */
+/* Conteneur principal - RESPONSIVE */
 .game-container {
     width: 100%;
     max-width: 550px;
-    padding: 20px;
+    padding: clamp(15px, 4vw, 20px);
     position: relative;
     z-index: 10;
+    /* Permettre au contenu de s'adapter à la hauteur */
+    min-height: auto;
+    /* Centrage vertical flexible */
+    margin: auto;
 }
 
-/* Header du jeu */
+/* Header du jeu - RESPONSIVE */
 .game-header {
     text-align: center;
-    margin-bottom: 30px;
+    margin-bottom: clamp(20px, 5vw, 30px);
 }
 
 .logo-container {
     position: relative;
 }
 
-/* Simon Board - Style Gaming amélioré */
+/* Simon Board - Style Gaming amélioré RESPONSIVE */
 .simon-board {
-    width: 160px;
-    height: 160px;
-    margin: 0 auto 25px;
+    width: min(160px, 45vw);
+    height: min(160px, 45vw);
+    margin: 0 auto clamp(20px, 5vw, 25px);
     position: relative;
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -174,6 +182,8 @@ body::before {
     align-items: center;
     justify-content: center;
     overflow: hidden;
+    /* Touch-friendly sur mobile */
+    min-height: 44px;
 }
 
 .simon-quarter.red-quarter {
@@ -216,7 +226,7 @@ body::before {
 
 .quarter-symbol {
     font-family: var(--font-pixel);
-    font-size: 20px;
+    font-size: clamp(14px, 4vw, 20px);
     color: white;
     text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
     animation: symbolPulse 2s ease-in-out infinite;
@@ -232,8 +242,8 @@ body::before {
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
-    width: 50px;
-    height: 50px;
+    width: min(50px, 12vw);
+    height: min(50px, 12vw);
     background: var(--panel-bg);
     border: 2px solid var(--accent-purple);
     border-radius: 50%;
@@ -253,6 +263,9 @@ body::before {
     justify-content: center;
     cursor: pointer;
     transition: all 0.3s ease;
+    /* Touch-friendly */
+    min-height: 44px;
+    min-width: 44px;
 }
 
 .center-button:hover {
@@ -262,17 +275,17 @@ body::before {
 
 .start-text {
     font-family: var(--font-pixel);
-    font-size: 7px;
+    font-size: clamp(5px, 1.5vw, 7px);
     color: var(--accent-purple);
     text-shadow: 0 0 5px var(--accent-purple);
 }
 
-/* Titre principal */
+/* Titre principal - RESPONSIVE */
 .game-title {
     position: relative;
     font-family: var(--font-pixel);
-    font-size: 20px;
-    margin-bottom: 8px;
+    font-size: clamp(16px, 4.5vw, 20px);
+    margin-bottom: clamp(6px, 2vw, 8px);
     letter-spacing: 2px;
 }
 
@@ -305,24 +318,29 @@ body::before {
 
 .game-subtitle {
     font-family: var(--font-tech);
-    font-size: 10px;
+    font-size: clamp(8px, 2.5vw, 10px);
     color: var(--text-secondary);
     letter-spacing: 1px;
     text-transform: uppercase;
 }
 
-/* Panel d'inscription */
+/* Panel d'inscription - RESPONSIVE */
 .register-panel {
     background: var(--panel-bg);
     border: 3px solid var(--border-light);
     border-radius: 15px;
-    padding: 25px;
+    padding: clamp(20px, 5vw, 25px);
     position: relative;
     box-shadow: 
         0 15px 35px rgba(0, 0, 0, 0.6),
         inset 0 1px 0 rgba(255, 255, 255, 0.1);
-    max-height: 80vh;
-    overflow-y: auto;
+    /* IMPORTANT: Hauteur adaptive au lieu de fixe */
+    max-height: none;
+    min-height: auto;
+    /* S'assurer qu'il ne dépasse pas l'écran */
+    max-width: 100%;
+    /* Permettre le scroll uniquement si nécessaire */
+    overflow-y: visible;
 }
 
 .register-panel::before {
@@ -350,14 +368,14 @@ body::before {
 
 .panel-header {
     text-align: center;
-    margin-bottom: 25px;
+    margin-bottom: clamp(20px, 5vw, 25px);
 }
 
 .panel-title {
     font-family: var(--font-pixel);
-    font-size: 14px;
+    font-size: clamp(12px, 3.5vw, 14px);
     color: var(--accent-purple);
-    margin-bottom: 12px;
+    margin-bottom: clamp(10px, 3vw, 12px);
     text-shadow: 0 0 10px var(--accent-purple);
 }
 
@@ -370,7 +388,7 @@ body::before {
 }
 
 .deco-line {
-    width: 35px;
+    width: clamp(25px, 8vw, 35px);
     height: 2px;
     background: linear-gradient(90deg, transparent, var(--accent-purple), transparent);
 }
@@ -394,24 +412,24 @@ body::before {
     100% { transform: rotate(360deg) scale(1); }
 }
 
-/* Indicateur de niveau */
+/* Indicateur de niveau - RESPONSIVE */
 .level-indicator {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 10px;
+    gap: clamp(8px, 2vw, 10px);
     margin-bottom: 10px;
 }
 
 .level-text {
     font-family: var(--font-pixel);
-    font-size: 8px;
+    font-size: clamp(7px, 2vw, 8px);
     color: var(--accent-cyan);
     text-shadow: 0 0 5px var(--accent-cyan);
 }
 
 .xp-bar {
-    width: 80px;
+    width: clamp(60px, 20vw, 80px);
     height: 6px;
     background: var(--bg-gray);
     border: 1px solid var(--border-light);
@@ -427,14 +445,14 @@ body::before {
     box-shadow: 0 0 5px currentColor;
 }
 
-/* Messages d'erreur et de succès */
+/* Messages d'erreur et de succès - RESPONSIVE */
 .error-display, .success-display {
     display: none;
-    padding: 12px 16px;
+    padding: clamp(10px, 3vw, 12px) clamp(12px, 4vw, 16px);
     border-radius: 8px;
     margin-bottom: 15px;
     font-family: var(--font-tech);
-    font-size: 11px;
+    font-size: clamp(10px, 2.8vw, 11px);
     text-align: center;
     align-items: center;
     justify-content: center;
@@ -461,7 +479,7 @@ body::before {
 }
 
 .error-icon, .success-icon {
-    font-size: 14px;
+    font-size: clamp(12px, 3.5vw, 14px);
     animation: iconBounce 1s ease-in-out infinite;
 }
 
@@ -481,15 +499,15 @@ body::before {
     50% { transform: scale(1.2); }
 }
 
-/* Champs de saisie */
+/* Champs de saisie - RESPONSIVE */
 .input-block {
-    margin-bottom: 20px;
+    margin-bottom: clamp(18px, 4vw, 20px);
 }
 
 .input-label {
     display: block;
     font-family: var(--font-pixel);
-    font-size: 9px;
+    font-size: clamp(8px, 2.2vw, 9px);
     color: var(--accent-cyan);
     margin-bottom: 6px;
     text-shadow: 0 0 5px var(--accent-cyan);
@@ -502,15 +520,17 @@ body::before {
 
 .game-input {
     width: 100%;
-    padding: 12px 40px 12px 15px;
+    padding: clamp(10px, 3vw, 12px) clamp(35px, 10vw, 40px) clamp(10px, 3vw, 12px) clamp(12px, 3.5vw, 15px);
     background: var(--bg-gray);
     border: 2px solid var(--border-light);
     border-radius: 8px;
     color: var(--text-primary);
     font-family: var(--font-tech);
-    font-size: 13px;
+    font-size: clamp(12px, 3.2vw, 13px);
     transition: all 0.3s ease;
     outline: none;
+    /* Touch-friendly sur mobile */
+    min-height: 44px;
 }
 
 .game-input:focus {
@@ -536,16 +556,22 @@ body::before {
 
 .password-eye {
     position: absolute;
-    right: 12px;
+    right: clamp(10px, 3vw, 12px);
     top: 50%;
     transform: translateY(-50%);
     background: none;
     border: none;
     color: var(--text-secondary);
     cursor: pointer;
-    font-size: 14px;
+    font-size: clamp(12px, 3.5vw, 14px);
     transition: all 0.3s ease;
     z-index: 10;
+    /* Touch-friendly */
+    min-width: 44px;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
 
 .password-eye:hover {
@@ -553,13 +579,13 @@ body::before {
     transform: translateY(-50%) scale(1.1);
 }
 
-/* Status des champs */
+/* Status des champs - RESPONSIVE */
 .input-status, .password-match {
     display: flex;
     align-items: center;
     gap: 6px;
     margin-top: 6px;
-    font-size: 9px;
+    font-size: clamp(8px, 2.2vw, 9px);
     font-family: var(--font-tech);
     padding: 4px 8px;
     border-radius: 4px;
@@ -578,10 +604,10 @@ body::before {
 }
 
 .status-icon, .match-icon {
-    font-size: 10px;
+    font-size: clamp(9px, 2.5vw, 10px);
 }
 
-/* Indicateur de force du mot de passe */
+/* Indicateur de force du mot de passe - RESPONSIVE */
 .password-strength {
     margin-top: 8px;
 }
@@ -621,23 +647,25 @@ body::before {
 }
 
 .strength-text {
-    font-size: 9px;
+    font-size: clamp(8px, 2.2vw, 9px);
     color: var(--text-secondary);
     font-family: var(--font-tech);
 }
 
-/* Bouton principal */
+/* Bouton principal - RESPONSIVE */
 .game-button {
     width: 100%;
-    height: 45px;
+    height: clamp(42px, 11vw, 45px);
     background: none;
     border: none;
     position: relative;
     cursor: pointer;
     font-family: var(--font-pixel);
-    font-size: 11px;
-    margin-bottom: 20px;
+    font-size: clamp(10px, 2.8vw, 11px);
+    margin-bottom: clamp(18px, 4vw, 20px);
     transition: all 0.2s ease;
+    /* Touch-friendly */
+    min-height: 44px;
 }
 
 .game-button:disabled {
@@ -725,12 +753,12 @@ body::before {
     }
 }
 
-/* Progression du formulaire */
+/* Progression du formulaire - RESPONSIVE */
 .form-progress {
     display: flex;
     justify-content: space-between;
-    margin-bottom: 20px;
-    padding: 0 10px;
+    margin-bottom: clamp(18px, 4vw, 20px);
+    padding: 0 clamp(5px, 2vw, 10px);
 }
 
 .progress-step {
@@ -751,18 +779,21 @@ body::before {
 }
 
 .step-icon {
-    width: 24px;
-    height: 24px;
+    width: clamp(20px, 6vw, 24px);
+    height: clamp(20px, 6vw, 24px);
     border: 2px solid var(--border-light);
     border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
     font-family: var(--font-pixel);
-    font-size: 8px;
+    font-size: clamp(7px, 2vw, 8px);
     background: var(--bg-gray);
     color: var(--text-secondary);
     transition: all 0.3s ease;
+    /* Touch-friendly pour interaction éventuelle */
+    min-width: 44px;
+    min-height: 44px;
 }
 
 .progress-step.active .step-icon {
@@ -780,20 +811,22 @@ body::before {
 
 .step-label {
     font-family: var(--font-tech);
-    font-size: 7px;
+    font-size: clamp(6px, 1.8vw, 7px);
     color: inherit;
     letter-spacing: 0.5px;
+    text-align: center;
 }
 
-/* Footer du panel */
+/* Footer du panel - RESPONSIVE */
 .panel-footer {
     text-align: center;
 }
 
 .login-prompt {
     font-family: var(--font-tech);
-    font-size: 11px;
+    font-size: clamp(10px, 2.8vw, 11px);
     color: var(--text-secondary);
+    line-height: 1.4;
 }
 
 .login-link {
@@ -808,7 +841,7 @@ body::before {
     text-shadow: 0 0 8px var(--accent-cyan);
 }
 
-/* Effets visuels */
+/* Effets visuels - RESPONSIVE */
 .visual-effects {
     position: fixed;
     top: 0;
@@ -825,13 +858,13 @@ body::before {
     right: 5%;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: clamp(8px, 2vw, 10px);
     opacity: 0.1;
 }
 
 .code-line {
     font-family: var(--font-pixel);
-    font-size: 8px;
+    font-size: clamp(6px, 1.8vw, 8px);
     color: var(--accent-cyan);
     animation: codeFlicker 3s ease-in-out infinite;
 }
@@ -848,8 +881,8 @@ body::before {
 
 .glow-effect {
     position: absolute;
-    width: 80px;
-    height: 80px;
+    width: clamp(60px, 15vw, 80px);
+    height: clamp(60px, 15vw, 80px);
     border-radius: 50%;
     opacity: 0.08;
     animation: glowDrift 8s ease-in-out infinite;
@@ -894,23 +927,25 @@ body::before {
     }
 }
 
-/* Achievement Popup */
+/* Achievement Popup - RESPONSIVE */
 .achievement-popup {
     position: fixed;
-    top: 20px;
-    right: 20px;
+    top: clamp(10px, 3vw, 20px);
+    right: clamp(10px, 3vw, 20px);
     background: linear-gradient(135deg, #333, #555);
     border: 2px solid var(--simon-yellow);
     border-radius: 12px;
-    padding: 15px 20px;
+    padding: clamp(12px, 3vw, 15px) clamp(15px, 4vw, 20px);
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: clamp(10px, 3vw, 12px);
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
     transform: translateX(400px);
     opacity: 0;
     transition: all 0.5s ease;
     z-index: 1000;
+    /* S'assurer qu'il ne dépasse pas l'écran sur mobile */
+    max-width: calc(100vw - 20px);
 }
 
 .achievement-popup.show {
@@ -919,8 +954,9 @@ body::before {
 }
 
 .achievement-icon {
-    font-size: 24px;
+    font-size: clamp(20px, 6vw, 24px);
     animation: achievementSpin 2s ease-in-out infinite;
+    flex-shrink: 0;
 }
 
 @keyframes achievementSpin {
@@ -930,23 +966,26 @@ body::before {
 
 .achievement-text {
     font-family: var(--font-tech);
+    min-width: 0; /* Permettre la réduction de taille */
 }
 
 .achievement-title {
-    font-size: 12px;
+    font-size: clamp(10px, 3vw, 12px);
     color: var(--simon-yellow);
     font-weight: bold;
     margin-bottom: 2px;
+    word-wrap: break-word;
 }
 
 .achievement-desc {
-    font-size: 10px;
+    font-size: clamp(9px, 2.5vw, 10px);
     color: var(--text-secondary);
+    word-wrap: break-word;
 }
 
-/* Scrollbar personnalisée */
+/* Scrollbar personnalisée - RESPONSIVE */
 .register-panel::-webkit-scrollbar {
-    width: 6px;
+    width: clamp(4px, 1.5vw, 6px);
 }
 
 .register-panel::-webkit-scrollbar-track {
@@ -975,40 +1014,367 @@ body.loaded .game-container {
     transition: all 1s ease-out;
 }
 
-/* Responsive Design */
-@media (max-width: 480px) {
+/* MEDIA QUERIES POUR MOBILE - AMÉLIORÉES */
+
+/* Très petits écrans (iPhone SE, anciens Android) */
+@media (max-width: 375px) {
+    body {
+        padding: 5px;
+        /* Permettre l'alignement en haut sur les très petits écrans */
+        align-items: flex-start;
+        padding-top: 10px;
+        padding-bottom: 10px;
+    }
+    
     .game-container {
-        padding: 15px;
+        padding: 10px;
         max-width: 100%;
     }
     
     .register-panel {
-        padding: 20px;
-        max-height: 85vh;
+        padding: 15px;
+        border-radius: 10px;
+        /* Réduire les marges sur très petits écrans */
+        margin: 0;
+    }
+    
+    .game-header {
+        margin-bottom: 20px;
     }
     
     .simon-board {
-        width: 140px;
-        height: 140px;
+        width: min(130px, 40vw);
+        height: min(130px, 40vw);
+        margin: 0 auto 15px;
     }
     
-    .game-title {
-        font-size: 16px;
+    .panel-header {
+        margin-bottom: 15px;
+    }
+    
+    .input-block {
+        margin-bottom: 15px;
     }
     
     .form-progress {
-        padding: 0 5px;
+        margin-bottom: 15px;
+        padding: 0;
+    }
+    
+    .progress-step {
+        gap: 2px;
     }
     
     .step-icon {
-        width: 20px;
-        height: 20px;
-        font-size: 7px;
+        width: 18px;
+        height: 18px;
+        min-width: 18px;
+        min-height: 18px;
+        font-size: 6px;
     }
     
     .achievement-popup {
-        right: 10px;
-        top: 10px;
-        padding: 12px 15px;
+        position: fixed;
+        top: 5px;
+        right: 5px;
+        left: 5px;
+        padding: 10px 12px;
+        transform: translateY(-100px);
+        max-width: none;
+    }
+    
+    .achievement-popup.show {
+        transform: translateY(0);
+    }
+    
+    /* Masquer certains effets sur très petits écrans pour les performances */
+    .code-rain {
+        display: none;
+    }
+    
+    .visual-effects .glow-effect {
+        opacity: 0.05;
+    }
+}
+
+/* Écrans de smartphone en portrait */
+@media (max-width: 480px) {
+    .game-title {
+        margin-bottom: 6px;
+    }
+    
+    .quarter-symbol {
+        font-size: 16px;
+    }
+    
+    .start-text {
+        font-size: 5px;
+    }
+    
+    .game-input {
+        padding: 10px 35px 10px 12px;
+    }
+    
+    .password-eye {
+        right: 8px;
+        min-width: 32px;
+        min-height: 32px;
+    }
+    
+    /* Réduire l'espacement entre les éléments */
+    .level-indicator {
+        margin-bottom: 8px;
+    }
+    
+    .password-strength {
+        margin-top: 6px;
+    }
+    
+    .input-status, .password-match {
+        margin-top: 4px;
+        padding: 3px 6px;
+    }
+}
+
+/* Écrans très courts (paysage mobile) */
+@media (max-height: 600px) {
+    body {
+        align-items: flex-start;
+        padding-top: 15px;
+        padding-bottom: 15px;
+    }
+    
+    .game-header {
+        margin-bottom: 15px;
+    }
+    
+    .simon-board {
+        width: min(120px, 35vw);
+        height: min(120px, 35vw);
+        margin: 0 auto 15px;
+    }
+    
+    .panel-header {
+        margin-bottom: 15px;
+    }
+    
+    .input-block {
+        margin-bottom: 12px;
+    }
+    
+    .form-progress {
+        margin-bottom: 15px;
+    }
+    
+    .game-button {
+        margin-bottom: 15px;
+    }
+    
+    .simon-center {
+        width: min(40px, 10vw);
+        height: min(40px, 10vw);
+    }
+    
+    .quarter-symbol {
+        font-size: 14px;
+    }
+    
+    .start-text {
+        font-size: 4px;
+    }
+    
+    /* Réduire la taille des particules en mode paysage */
+    .particle {
+        width: 4px;
+        height: 4px;
+    }
+}
+
+/* Écrans ultra-courts (paysage smartphone) */
+@media (max-height: 500px) {
+    body {
+        padding-top: 10px;
+        padding-bottom: 10px;
+    }
+    
+    .simon-board {
+        width: min(100px, 30vw);
+        height: min(100px, 30vw);
+        margin: 0 auto 10px;
+    }
+    
+    .game-header {
+        margin-bottom: 10px;
+    }
+    
+    .simon-center {
+        width: min(30px, 8vw);
+        height: min(30px, 8vw);
+    }
+    
+    .quarter-symbol {
+        font-size: 12px;
+    }
+    
+    .start-text {
+        font-size: 3px;
+    }
+    
+    .panel-header {
+        margin-bottom: 10px;
+    }
+    
+    .input-block {
+        margin-bottom: 10px;
+    }
+    
+    .form-progress {
+        margin-bottom: 12px;
+    }
+    
+    .step-icon {
+        width: 16px;
+        height: 16px;
+        min-width: 16px;
+        min-height: 16px;
+        font-size: 5px;
+    }
+    
+    /* Masquer certains éléments décoratifs */
+    .panel-decoration {
+        margin-bottom: 8px;
+    }
+    
+    .level-indicator {
+        margin-bottom: 5px;
+    }
+}
+
+/* Écrans moyens (tablettes en portrait) */
+@media (min-width: 481px) and (max-width: 768px) {
+    .game-container {
+        max-width: 600px;
+        padding: 25px;
+    }
+    
+    .register-panel {
+        padding: 30px;
+    }
+    
+    .simon-board {
+        width: min(180px, 40vw);
+        height: min(180px, 40vw);
+    }
+}
+
+/* Améliorations pour le touch */
+@media (hover: none) and (pointer: coarse) {
+    /* Styles spécifiques pour les appareils tactiles */
+    .simon-quarter:hover {
+        transform: none;
+        box-shadow: none;
+    }
+    
+    .simon-quarter:active {
+        transform: scale(0.95);
+        box-shadow: 0 0 20px currentColor;
+    }
+    
+    .game-button:not(:disabled):hover {
+        transform: none;
+    }
+    
+    .game-button:not(:disabled):active {
+        transform: scale(0.98);
+    }
+    
+    .center-button:hover {
+        background: linear-gradient(135deg, #333, #555);
+        box-shadow: 0 0 15px rgba(138, 43, 226, 0.5);
+    }
+    
+    .center-button:active {
+        transform: scale(0.95);
+    }
+    
+    .login-link:hover {
+        color: var(--accent-cyan);
+        text-shadow: none;
+    }
+    
+    .login-link:active {
+        color: white;
+        text-shadow: 0 0 8px var(--accent-cyan);
+    }
+    
+    .password-eye:hover {
+        color: var(--text-secondary);
+        transform: translateY(-50%);
+    }
+    
+    .password-eye:active {
+        color: var(--accent-cyan);
+        transform: translateY(-50%) scale(0.95);
+    }
+    
+    /* Améliorer les zones de touch pour les éléments interactifs */
+    .game-input {
+        padding: 12px 40px 12px 15px;
+    }
+    
+    .step-icon {
+        min-width: 44px;
+        min-height: 44px;
+    }
+}
+
+/* Optimisations pour les performances sur mobile */
+@media (max-width: 768px) {
+    /* Réduire les animations gourmandes en ressources */
+    .particle {
+        animation-duration: 12s; /* Plus lent = moins de calculs */
+    }
+    
+    .gridShift {
+        animation-duration: 10s;
+    }
+    
+    /* Réduire la complexité des ombres */
+    .register-panel {
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.6);
+    }
+    
+    .simon-board {
+        box-shadow: 0 0 20px rgba(0, 255, 255, 0.2);
+    }
+    
+    /* Simplifier les bordures animées sur mobile */
+    .register-panel::before {
+        animation-duration: 5s; /* Plus lent pour économiser la batterie */
+    }
+}
+
+/* Amélioration de l'accessibilité */
+@media (prefers-reduced-motion: reduce) {
+    /* Désactiver les animations pour les utilisateurs qui préfèrent moins de mouvement */
+    * {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+    
+    .particle,
+    .pixel-grid,
+    .glow-effect {
+        animation: none !important;
+    }
+}
+
+/* Mode sombre forcé sur certains appareils */
+@media (prefers-color-scheme: dark) {
+    /* Les couleurs sont déjà sombres, mais on peut ajuster si nécessaire */
+    :root {
+        --text-secondary: #dddddd;
+        --border-light: #555555;
     }
 }
