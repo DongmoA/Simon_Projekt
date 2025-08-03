@@ -1,18 +1,15 @@
 package com.example.database;
 
-
 import org.mindrot.jbcrypt.BCrypt;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import io.vertx.core.Future;
-
 import io.vertx.core.Vertx;
 import io.vertx.core.json.JsonObject;
 import io.vertx.jdbcclient.JDBCPool;
 import io.vertx.sqlclient.PoolOptions;
 import io.vertx.core.Promise;
-
 import io.vertx.sqlclient.Row;
 import io.vertx.sqlclient.Tuple;
 
@@ -21,7 +18,7 @@ public class DatabaseClient {
     private static final Logger logger = LoggerFactory.getLogger(DatabaseClient.class);
     private static JDBCPool jdbcPool;
 
-    private DatabaseClient() { // Singelton
+    private DatabaseClient() { // Singleton
     }
 
     public static void initialize(Vertx vertx, JsonObject config) {
@@ -31,13 +28,12 @@ public class DatabaseClient {
         }
 
         try {
-
             logger.info("🔍 Checking Config: {}", config.encodePrettily());
 
-            // 🔹 Validate Config Fields
+            // Validate Config Fields
             validateConfig(config);
 
-            // 🔹 Create JDBC Pool
+            // Create JDBC Pool
             jdbcPool = JDBCPool.pool(vertx,
                     new io.vertx.jdbcclient.JDBCConnectOptions()
                             .setJdbcUrl("jdbc:mariadb://" + config.getString("DB_HOST") + ":"
@@ -49,7 +45,7 @@ public class DatabaseClient {
 
             logger.info("✅ Database connection pool initialized successfully.");
 
-            // 🔹 Test Database Connection
+            // Test Database Connection
             testDatabaseConnection();
         } catch (Exception e) {
             logger.error("❌ Failed to initialize DatabaseClient: {}", e.getMessage());
@@ -80,106 +76,178 @@ public class DatabaseClient {
                 .onFailure(err -> logger.error("❌ Database connection test failed: {}", err.getMessage()));
     }
 
-
-/* 
- * Update the Player's name 
- */
-public static Future<Boolean> updateUsername(int playerId, String newUsername) {
-    Promise<Boolean> promise = Promise.promise();
-    
-    String sql = "UPDATE Players SET username = ? WHERE PID = ? AND NOT EXISTS (SELECT 1 FROM Players WHERE username = ? AND PID != ?)";
-    
-    getInstance().preparedQuery(sql)
-        .execute(Tuple.of(newUsername, playerId, newUsername, playerId))
-        .onSuccess(rows -> {
-            boolean updated = rows.rowCount() > 0;
-            promise.complete(updated);
-            
-            if (updated) {
-                logger.info("Username updated successfully for player ID: {}", playerId);
-            } else {
-                logger.warn("Failed to update username for player ID: {} (player not found or username exists)", playerId);
-            }
-        })
-        .onFailure(err -> {
-            logger.error("Database error updating username: {}", err.getMessage());
-            promise.fail(err);
-        });
-    
-    return promise.future();
-}
-
-
-
-
-/**
- * Update the avatar of the Player 
- */
-public static Future<Boolean> updatePlayerAvatar(int playerId, int avatarId) {
-    Promise<Boolean> promise = Promise.promise();
-    
-    String sql = "UPDATE Players SET avatar = ? WHERE PID = ?";
-    
-    getInstance().preparedQuery(sql)
-        .execute(Tuple.of(avatarId, playerId))
-        .onSuccess(rows -> {
-            boolean updated = rows.rowCount() > 0;
-            promise.complete(updated);
-            
-            if (updated) {
-                logger.info("Avatar updated successfully for player ID: {} to avatar: {}", playerId, avatarId);
-            } else {
-                logger.warn("Failed to update avatar for player ID: {} (player not found)", playerId);
-            }
-        })
-        .onFailure(err -> {
-            logger.error("Database error updating avatar: {}", err.getMessage());
-            promise.fail(err);
-        });
-    
-    return promise.future();
-}
-
-/**
- * take the Player Profil
- */
-public static Future<JsonObject> getPlayerProfile(int playerId) {
-    Promise<JsonObject> promise = Promise.promise();
-    
-    String sql = "SELECT PID, username, avatar FROM Players WHERE PID = ?";
-    
-    getInstance().preparedQuery(sql)
-        .execute(Tuple.of(playerId))
-        .onSuccess(rows -> {
-            if (rows.size() > 0) {
-                Row row = rows.iterator().next();
-                JsonObject player = new JsonObject()
-                    .put("playerId", row.getInteger("PID"))
-                    .put("username", row.getString("username"))
-                    .put("avatar", row.getInteger("avatar"))
-                    .put("avatarUrl", "/api/avatars/" + row.getInteger("avatar"));
+    /**
+     * Update the Player's username 
+     */
+    public static Future<Boolean> updateUsername(int playerId, String newUsername) {
+        Promise<Boolean> promise = Promise.promise();
+        
+        String sql = "UPDATE Players SET username = ? WHERE PID = ? AND NOT EXISTS (SELECT 1 FROM Players WHERE username = ? AND PID != ?)";
+        
+        getInstance().preparedQuery(sql)
+            .execute(Tuple.of(newUsername, playerId, newUsername, playerId))
+            .onSuccess(rows -> {
+                boolean updated = rows.rowCount() > 0;
+                promise.complete(updated);
                 
-                promise.complete(player);
-                logger.info("Player profile retrieved for ID: {}", playerId);
-            } else {
-                promise.complete(null);
-                logger.warn("Player not found with ID: {}", playerId);
-            }
-        })
-        .onFailure(err -> {
-            logger.error("Database error getting player profile: {}", err.getMessage());
-            promise.fail(err);
-        });
-    
-    return promise.future();
-}
+                if (updated) {
+                    logger.info("Username updated successfully for player ID: {}", playerId);
+                } else {
+                    logger.warn("Failed to update username for player ID: {} (player not found or username exists)", playerId);
+                }
+            })
+            .onFailure(err -> {
+                logger.error("Database error updating username: {}", err.getMessage());
+                promise.fail(err);
+            });
+        
+        return promise.future();
+    }
 
-    
-/**
-     * Registers a new user in the database after hashing the password.
-     * @param username The username.
-     * @param password The password (will be hashed).
-     * @return Future<Boolean> which is true if registration is successful, false otherwise (e.g., username already taken).
+    /**
+     * Update the avatar of the Player 
+     */
+    public static Future<Boolean> updatePlayerAvatar(int playerId, int avatarId) {
+        Promise<Boolean> promise = Promise.promise();
+        
+        String sql = "UPDATE Players SET avatar = ? WHERE PID = ?";
+        
+        getInstance().preparedQuery(sql)
+            .execute(Tuple.of(avatarId, playerId))
+            .onSuccess(rows -> {
+                boolean updated = rows.rowCount() > 0;
+                promise.complete(updated);
+                
+                if (updated) {
+                    logger.info("Avatar updated successfully for player ID: {} to avatar: {}", playerId, avatarId);
+                } else {
+                    logger.warn("Failed to update avatar for player ID: {} (player not found)", playerId);
+                }
+            })
+            .onFailure(err -> {
+                logger.error("Database error updating avatar: {}", err.getMessage());
+                promise.fail(err);
+            });
+        
+        return promise.future();
+    }
+
+    /**
+     * Get the Player Profile
+     */
+    public static Future<JsonObject> getPlayerProfile(int playerId) {
+        Promise<JsonObject> promise = Promise.promise();
+        
+        String sql = "SELECT PID, username, avatar FROM Players WHERE PID = ?";
+        
+        getInstance().preparedQuery(sql)
+            .execute(Tuple.of(playerId))
+            .onSuccess(rows -> {
+                if (rows.size() > 0) {
+                    Row row = rows.iterator().next();
+                    JsonObject player = new JsonObject()
+                        .put("playerId", row.getInteger("PID"))
+                        .put("username", row.getString("username"))
+                        .put("avatar", row.getInteger("avatar"))
+                        .put("avatarUrl", "/api/avatars/" + row.getInteger("avatar"));
+                    
+                    promise.complete(player);
+                    logger.info("Player profile retrieved for ID: {}", playerId);
+                } else {
+                    promise.complete(null);
+                    logger.warn("Player not found with ID: {}", playerId);
+                }
+            })
+            .onFailure(err -> {
+                logger.error("Database error getting player profile: {}", err.getMessage());
+                promise.fail(err);
+            });
+        
+        return promise.future();
+    }
+
+    /**
+     * Create a new lobby
+     */
+    public static Future<Integer> createLobby(String lobbyName, int totalPlayers) {
+        Promise<Integer> promise = Promise.promise();
+        String sql = "INSERT INTO Lobby (Lobby_name, total_players) VALUES (?, ?)";
+
+        getInstance().preparedQuery(sql)
+            .execute(Tuple.of(lobbyName, totalPlayers))
+            .onSuccess(rows -> {
+                // For MariaDB/MySQL, get the last inserted ID
+                getInstance().query("SELECT LAST_INSERT_ID() as lobbyId")
+                    .execute()
+                    .onSuccess(idRows -> {
+                        if (idRows.size() > 0) {
+                            int lobbyId = idRows.iterator().next().getInteger("lobbyId");
+                            promise.complete(lobbyId);
+                            logger.info("Lobby created with ID: {}", lobbyId);
+                        } else {
+                            promise.fail("Failed to get lobby ID after creation");
+                        }
+                    })
+                    .onFailure(err -> {
+                        logger.error("Error getting lobby ID: {}", err.getMessage());
+                        promise.fail(err);
+                    });
+            })
+            .onFailure(err -> {
+                logger.error("Error creating lobby: {}", err.getMessage());
+                promise.fail(err);
+            });
+        
+        return promise.future();
+    }
+
+    /**
+     * Add player to lobby
+     */
+    public static Future<Boolean> addPlayerToLobby(int lobbyId, int playerId, int joinOrder) {
+        Promise<Boolean> promise = Promise.promise();
+
+        String sql = "INSERT INTO lobby_players (lobby_id, player_id, join_order, final_position) VALUES (?, ?, ?, ?)";
+
+        getInstance().preparedQuery(sql)
+            .execute(Tuple.of(lobbyId, playerId, joinOrder, 99))  // 99: default "not eliminated"
+            .onSuccess(rows -> {
+                logger.info("✅ Player {} added to lobby {}.", playerId, lobbyId);
+                promise.complete(true);
+            })
+            .onFailure(err -> {
+                logger.error("❌ Error adding player to lobby: {}", err.getMessage());
+                promise.fail(err);
+            });
+
+        return promise.future();
+    }
+
+    /**
+     * Remove player from lobby
+     */
+    public static Future<Boolean> removePlayerFromLobby(int lobbyId, int playerId) {
+        Promise<Boolean> promise = Promise.promise();
+
+        String sql = "DELETE FROM lobby_players WHERE lobby_id = ? AND player_id = ?";
+
+        getInstance().preparedQuery(sql)
+            .execute(Tuple.of(lobbyId, playerId))
+            .onSuccess(rows -> {
+                boolean removed = rows.rowCount() > 0;
+                logger.info(removed ? "✅ Player removed." : "⚠️ No player to remove.");
+                promise.complete(removed);
+            })
+            .onFailure(err -> {
+                logger.error("❌ Error removing player from lobby: {}", err.getMessage());
+                promise.fail(err);
+            });
+
+        return promise.future();
+    }
+        
+    /**
+     * Register a new user in the database after hashing the password
      */
     public static Future<Boolean> registerUser(String username, String password) {
         // Hash the password before storing it
@@ -213,10 +281,7 @@ public static Future<JsonObject> getPlayerProfile(int playerId) {
     }
 
     /**
-     * Verifies a user's credentials.
-     * @param username The username.
-     * @param password The password provided by the user.
-     * @return Future<Boolean> which is true if the credentials are valid, false otherwise.
+     * Verify user credentials
      */
     public static Future<Boolean> authenticateUser(String username, String password) {
         return jdbcPool.preparedQuery("SELECT password FROM Players WHERE username = ?")
@@ -244,39 +309,37 @@ public static Future<JsonObject> getPlayerProfile(int playerId) {
                 });
     }
 
-/**
- * Récupérer le profil d'un joueur par son username
- * NOUVELLE MÉTHODE À AJOUTER dans DatabaseClient.java
- */
-public static Future<JsonObject> getPlayerProfileByUsername(String username) {
-    Promise<JsonObject> promise = Promise.promise();
-    
-    String sql = "SELECT PID, username, avatar FROM Players WHERE username = ?";
-    
-    getInstance().preparedQuery(sql)
-        .execute(Tuple.of(username))
-        .onSuccess(rows -> {
-            if (rows.size() > 0) {
-                Row row = rows.iterator().next();
-                JsonObject player = new JsonObject()
-                    .put("playerId", row.getInteger("PID"))  // Important: playerId
-                    .put("username", row.getString("username"))
-                    .put("avatar", row.getInteger("avatar"))
-                    .put("avatarUrl", "/api/avatars/" + row.getInteger("avatar"));
-                
-                promise.complete(player);
-                logger.info("Player profile retrieved by username: {}", username);
-            } else {
-                promise.fail("Player not found with username: " + username);
-                logger.warn("Player not found with username: {}", username);
-            }
-        })
-        .onFailure(err -> {
-            logger.error("Database error getting player profile by username '{}': {}", username, err.getMessage());
-            promise.fail(err);
-        });
-    
-    return promise.future();
-}
-
+    /**
+     * Get player profile by username
+     */
+    public static Future<JsonObject> getPlayerProfileByUsername(String username) {
+        Promise<JsonObject> promise = Promise.promise();
+        
+        String sql = "SELECT PID, username, avatar FROM Players WHERE username = ?";
+        
+        getInstance().preparedQuery(sql)
+            .execute(Tuple.of(username))
+            .onSuccess(rows -> {
+                if (rows.size() > 0) {
+                    Row row = rows.iterator().next();
+                    JsonObject player = new JsonObject()
+                        .put("playerId", row.getInteger("PID"))  // Important: playerId
+                        .put("username", row.getString("username"))
+                        .put("avatar", row.getInteger("avatar"))
+                        .put("avatarUrl", "/api/avatars/" + row.getInteger("avatar"));
+                    
+                    promise.complete(player);
+                    logger.info("Player profile retrieved by username: {}", username);
+                } else {
+                    promise.fail("Player not found with username: " + username);
+                    logger.warn("Player not found with username: {}", username);
+                }
+            })
+            .onFailure(err -> {
+                logger.error("Database error getting player profile by username '{}': {}", username, err.getMessage());
+                promise.fail(err);
+            });
+        
+        return promise.future();
+    }
 }

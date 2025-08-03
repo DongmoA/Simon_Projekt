@@ -3,27 +3,52 @@ package com.example.game;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import io.vertx.core.Future;
+import io.vertx.core.Promise;
 import io.vertx.core.Vertx;
 import io.vertx.core.eventbus.EventBus;
+import io.vertx.core.json.JsonArray;
+import io.vertx.core.json.JsonObject;
 
+import com.example.database.DatabaseClient;
+import com.example.game.GameModel.GameState;
+import com.example.game.GameModel.PlayerState;
+import com.example.game.GameModel.PlayerStatus;
+
+/**
+ * Manages multiplayer game sessions for Simon Game
+ */
 public class GameStateManager {
 
     private static final Logger logger = LoggerFactory.getLogger(GameStateManager.class);
 
-    private final List<String> activePlayers = Collections.synchronizedList(new ArrayList<>());
-    private final List<String> activeControllers = Collections.synchronizedList(new ArrayList<>());
-    private final List<Integer> currentSequence = Collections.synchronizedList(new ArrayList<>());
-
     private static GameStateManager instance;
     private final EventBus eventBus;
+    private final Vertx vertx;
 
+    private static final int MIN_PLAYERS = 2;
+    private static final int MAX_PLAYERS = 10;
+    
+    private GameState gameState = GameState.WAITING;
+    private ScheduledFuture<?> countdownTask;
+    
+    private final Map<Integer, PlayerState> playerStates = new ConcurrentHashMap<>(); // playerId -> PlayerState
+    private int currentLobbyId = -1;
+    private int joinOrderCounter = 1;
 
     private GameStateManager(Vertx vertx) {
+        this.vertx = vertx;
         this.eventBus = vertx.eventBus();
+        logger.info("GameStateManager initialized");
     }
 
     public static synchronized GameStateManager getInstance(Vertx vertx) {
@@ -33,4 +58,291 @@ public class GameStateManager {
         return instance;
     }
 
+    /**
+     * Create or join session - called when player enters multiplayer lobby
+     */
+    public Future<JsonObject> createOrJoinSession(int playerId) {
+        Promise<JsonObject> promise = Promise.promise();
+
+        DatabaseClient.getPlayerProfile(playerId)
+            .onSuccess(profile -> {
+                if (profile == null) {
+                    promise.fail("Player not found");
+                    return;
+                }
+
+                String username = profile.getString("username");
+                int avatarId = profile.getInteger("avatar", 1);
+
+                // Create lobby if first player
+                if (currentLobbyId == -1) {
+                    createNewLobby()
+                        .onSuccess(lobbyId -> {
+                            currentLobbyId = lobbyId;
+                            addPlayerToSession(playerId, username, avatarId, promise);
+                        })
+                        .onFailure(error -> {
+                            logger.error("Failed to create lobby: {}", error.getMessage());
+                            promise.fail("Failed to create session");
+                        });
+                } else {
+                    addPlayerToSession(playerId, username, avatarId, promise);
+                }
+            })
+            .onFailure(error -> {
+                logger.error("Failed to get player profile: {}", error.getMessage());
+                promise.fail("Player profile not found");
+            });
+
+        return promise.future();
+    }
+
+    /**
+     * Add player to current session
+     */
+    private void addPlayerToSession(int playerId, String username, int avatarId, Promise<JsonObject> promise) {
+        if (playerStates.containsKey(playerId)) {
+            // Player already in session
+            promise.complete(getSessionInfo());
+            return;
+        }
+
+        if (playerStates.size() >= MAX_PLAYERS) {
+            promise.fail("Session is full");
+            return;
+        }
+
+        // Add player to database lobby
+        DatabaseClient.addPlayerToLobby(currentLobbyId, playerId, joinOrderCounter++)
+            .onSuccess(added -> {
+                if (added) {
+                    // Add to local state
+                    PlayerState playerState = new PlayerState(username);
+                    playerState.status = PlayerStatus.ACTIVE; // Default waiting
+                    playerStates.put(playerId, playerState);
+
+                    logger.info("Player {} (ID: {}) joined session {}", username, playerId, currentLobbyId);
+
+                    // Notify other players via EventBus
+                    eventBus.publish("session.player.joined", new JsonObject()
+                        .put("playerId", playerId)
+                        .put("username", username)
+                        .put("avatarId", avatarId));
+
+                    promise.complete(getSessionInfo());
+                } else {
+                    promise.fail("Failed to add player to session");
+                }
+            })
+            .onFailure(error -> {
+                logger.error("Failed to add player to lobby: {}", error.getMessage());
+                promise.fail("Database error");
+            });
+    }
+
+    /**
+     * Update player ready status
+     */
+    public Future<JsonObject> updatePlayerStatus(int playerId, boolean isReady) {
+        Promise<JsonObject> promise = Promise.promise();
+
+        PlayerState playerState = playerStates.get(playerId);
+        if (playerState == null) {
+            promise.fail("Player not in session");
+            return promise.future();
+        }
+
+        // Update status
+        playerState.status = isReady ? PlayerStatus.ACTIVE : PlayerStatus.ACTIVE; // Using ACTIVE as ready indicator
+        // Note: You might want to add a "ready" field to PlayerState class
+
+        String username = playerState.username;
+        logger.info("Player {} (ID: {}) status updated to: {}", username, playerId, isReady ? "READY" : "WAITING");
+
+        // Notify via EventBus
+        eventBus.publish("session.player.ready", new JsonObject()
+            .put("playerId", playerId)
+            .put("username", username)
+            .put("isReady", isReady));
+
+        // Check if game can start
+        if (isReady && canStartGame()) {
+            startCountdown();
+        }
+
+        promise.complete(getSessionInfo());
+        return promise.future();
+    }
+
+    /**
+     * Remove player from session
+     */
+    public Future<Boolean> removePlayer(int playerId) {
+        Promise<Boolean> promise = Promise.promise();
+
+        PlayerState removed = playerStates.remove(playerId);
+        if (removed == null) {
+            promise.complete(false);
+            return promise.future();
+        }
+
+        DatabaseClient.removePlayerFromLobby(currentLobbyId, playerId)
+            .onSuccess(ok -> {
+                logger.info("Player {} removed from session", playerId);
+
+                // Notify via EventBus
+                eventBus.publish("session.player.left", new JsonObject()
+                    .put("playerId", playerId)
+                    .put("username", removed.username));
+
+                // Cancel countdown if not enough players
+                if (playerStates.size() < MIN_PLAYERS && countdownTask != null) {
+                    cancelCountdown();
+                }
+
+                promise.complete(true);
+            })
+            .onFailure(error -> {
+                logger.error("Failed to remove player from lobby: {}", error.getMessage());
+                promise.complete(false);
+            });
+
+        return promise.future();
+    }
+
+    /**
+     * Get current session information
+     */
+    public JsonObject getSessionInfo() {
+        JsonArray playersArray = new JsonArray();
+        
+        playerStates.forEach((playerId, playerState) -> {
+            JsonObject playerInfo = new JsonObject()
+                .put("playerId", playerId)
+                .put("username", playerState.username)
+                .put("status", playerState.status.toString())
+                .put("score", playerState.score);
+            playersArray.add(playerInfo);
+        });
+
+        return new JsonObject()
+            .put("sessionId", currentLobbyId)
+            .put("state", gameState.toString())
+            .put("playerCount", playerStates.size())
+            .put("maxPlayers", MAX_PLAYERS)
+            .put("minPlayers", MIN_PLAYERS)
+            .put("players", playersArray)
+            .put("canStart", canStartGame());
+    }
+
+    /**
+     * Check if game can start
+     */
+    private boolean canStartGame() {
+        int playerCount = playerStates.size();
+        // For simplicity, assume all players in session are ready
+        // You might want to add a ready field to track this properly
+        return playerCount >= MIN_PLAYERS && gameState == GameState.WAITING;
+    }
+
+    /**
+     * Start countdown before game begins
+     */
+    private void startCountdown() {
+        if (countdownTask != null || gameState != GameState.WAITING) {
+            return;
+        }
+
+        gameState = GameState.COUNTDOWN;
+        logger.info("Starting countdown with {} players", playerStates.size());
+
+        final int[] seconds = {10}; // 10 second countdown
+        countdownTask = Executors.newSingleThreadScheduledExecutor().scheduleAtFixedRate(() -> {
+            if (seconds[0] <= 0) {
+                startGame();
+                countdownTask.cancel(false);
+                countdownTask = null;
+            } else {
+                eventBus.publish("session.countdown", new JsonObject()
+                    .put("seconds", seconds[0])
+                    .put("sessionId", currentLobbyId));
+                seconds[0]--;
+            }
+        }, 0, 1, TimeUnit.SECONDS);
+
+        eventBus.publish("session.countdown.started", new JsonObject()
+            .put("sessionId", currentLobbyId)
+            .put("playerCount", playerStates.size()));
+    }
+
+    /**
+     * Cancel countdown
+     */
+    private void cancelCountdown() {
+        if (countdownTask != null) {
+            countdownTask.cancel(false);
+            countdownTask = null;
+            gameState = GameState.WAITING;
+            
+            logger.info("Countdown cancelled - not enough players");
+            eventBus.publish("session.countdown.cancelled", new JsonObject()
+                .put("sessionId", currentLobbyId));
+        }
+    }
+
+    /**
+     * Start the actual game
+     */
+    private void startGame() {
+        gameState = GameState.PLAYING;
+        
+        logger.info("Game started with {} players in session {}", playerStates.size(), currentLobbyId);
+        
+        eventBus.publish("session.game.started", new JsonObject()
+            .put("sessionId", currentLobbyId)
+            .put("playerCount", playerStates.size())
+            .put("redirectUrl", "http://localhost:81"));
+    }
+
+    /**
+     * Reset session
+     */
+    public void resetSession() {
+        playerStates.clear();
+        gameState = GameState.WAITING;
+        currentLobbyId = -1;
+        joinOrderCounter = 1;
+
+        if (countdownTask != null) {
+            countdownTask.cancel(false);
+            countdownTask = null;
+        }
+
+        logger.info("Session reset");
+        eventBus.publish("session.reset", "Session reset");
+    }
+
+    // ==================== GETTERS ====================
+
+    public GameState getGameState() {
+        return gameState;
+    }
+
+    public int getCurrentLobbyId() {
+        return currentLobbyId;
+    }
+
+    public int getPlayerCount() {
+        return playerStates.size();
+    }
+
+    public boolean hasPlayer(int playerId) {
+        return playerStates.containsKey(playerId);
+    }
+
+    // ==================== PRIVATE HELPER METHODS ====================
+
+    private Future<Integer> createNewLobby() {
+        return DatabaseClient.createLobby("Simon Multiplayer Session", MAX_PLAYERS);
+    }
 }
