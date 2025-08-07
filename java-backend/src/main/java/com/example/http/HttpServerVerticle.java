@@ -42,7 +42,7 @@ public class HttpServerVerticle extends AbstractVerticle {
 
         initializeComponents();
         setupHttpServer();
-        setupMqttClient();
+        //setupMqttClient();
         startServer();
         
         logger.info("HTTP Server Verticle started successfully");
@@ -154,171 +154,7 @@ public class HttpServerVerticle extends AbstractVerticle {
             });
     }
 
-    /**
-     * Configure MQTT client for Simon game communication
-     */
-    private void setupMqttClient() {
-        logger.info("Configuring MQTT client");
-
-        MqttClientOptions options = new MqttClientOptions()
-            .setClientId("simon-backend")
-            .setUsername("your_mqtt_username")
-            .setPassword("your_mqtt_password");
-
-        mqttClient = MqttClient.create(vertx, options);
-
-        mqttClient.connect(1883, "mosquitto", result -> {
-            if (result.succeeded()) {
-                logger.info("MQTT client connected successfully");
-                setupMqttHandlers();
-                subscribeMqttTopics();
-                
-                eventBus.publish("server.events", new JsonObject()
-                    .put("type", "MQTT_CONNECTED")
-                    .put("timestamp", System.currentTimeMillis()));
-            } else {
-                logger.error("MQTT connection failed: {}", result.cause().getMessage());
-            }
-        });
-    }
-
-    /**
-     * Setup MQTT message handlers for game events
-     */
-    private void setupMqttHandlers() {
-        mqttClient.publishHandler(message -> {
-            String topic = message.topicName();
-            String payload = message.payload().toString();
-
-            switch (topic) {
-                case "simon/game/startGame":
-                    handleGameStart();
-                    break;
-                case "simon/game/ReciveSequence":
-                    handleSequenceReceived(payload);
-                    break;
-                case "simon/game/resetGame":
-                    handleGameReset();
-                    break;
-                default:
-                    logger.warn("Unknown MQTT topic: {}", topic);
-                    break;
-            }
-        });
-    }
-
-    /**
-     * Subscribe to required MQTT topics
-     */
-    private void subscribeMqttTopics() {
-        mqttClient.subscribe("simon/game/startGame", 0);
-        mqttClient.subscribe("simon/game/resetGame", 0);
-        mqttClient.subscribe("simon/game/ReciveSequence", 0);
-        
-        logger.info("MQTT topic subscriptions completed");
-    }
-
-    /**
-     * Handle game start event from MQTT
-     */
-    private void handleGameStart() {
-        logger.info("Game start triggered via MQTT");
-        
-        List<Integer> sequence = gameService.createSequence();
-        publishSequence(sequence);
-        
-        eventBus.publish("game.events", new JsonObject()
-            .put("type", "GAME_STARTED")
-            .put("sequenceLength", sequence.size())
-            .put("timestamp", System.currentTimeMillis()));
-    }
-
-    /**
-     * Handle sequence input from MQTT
-     */
-    private void handleSequenceReceived(String payload) {
-        try {
-            JsonObject data = new JsonObject(payload);
-            String color = data.getString("color");
-            int index = data.getInteger("index");
-
-            int colorValue = gameService.mapColorToInt(color);
-            boolean correct = false;
-            
-            if (index < gameService.sequence.size()) {
-                correct = gameService.checkSequence(colorValue, index);
-            } else {
-                logger.warn("Invalid sequence index received: {}", index);
-            }
-
-            if (correct) {
-                logger.info("Correct sequence input at index: {}", index);
-                
-                if (index >= gameService.sequence.size() - 1) {
-                    logger.info("Sequence completed - generating new sequence");
-                    publishStatus("Sequence completed!");
-                    
-                    List<Integer> newSequence = gameService.createSequence();
-                    publishSequence(newSequence);
-                    
-                    eventBus.publish("game.events", new JsonObject()
-                        .put("type", "LEVEL_COMPLETED")
-                        .put("level", gameService.sequence.size() - 1)
-                        .put("timestamp", System.currentTimeMillis()));
-                }
-            } else {
-                logger.warn("Incorrect sequence input at index: {}", index);
-                publishStatus("Incorrect sequence!");
-                gameService.reset();
-                
-                eventBus.publish("game.events", new JsonObject()
-                    .put("type", "GAME_OVER")
-                    .put("timestamp", System.currentTimeMillis()));
-            }
-            
-        } catch (Exception e) {
-            logger.error("Error processing MQTT sequence message: {}", e.getMessage());
-        }
-    }
-
-    /**
-     * Handle game reset event from MQTT
-     */
-    private void handleGameReset() {
-        logger.info("Game reset triggered via MQTT");
-        gameService.reset();
-        
-        eventBus.publish("game.events", new JsonObject()
-            .put("type", "GAME_RESET")
-            .put("timestamp", System.currentTimeMillis()));
-    }
-
-    /**
-     * Publish game sequence to MQTT
-     */
-    private void publishSequence(List<Integer> sequence) {
-        if (mqttClient == null || !mqttClient.isConnected()) {
-            logger.warn("MQTT client not connected - cannot publish sequence");
-            return;
-        }
-
-        JsonObject payload = new JsonObject().put("sequence", sequence);
-
-        mqttClient.publish(
-            "simon/game/sendSequence",
-            Buffer.buffer(payload.encode()),
-            MqttQoS.AT_LEAST_ONCE,
-            false,
-            false,
-            result -> {
-                if (result.succeeded()) {
-                    logger.info("Sequence published successfully");
-                } else {
-                    logger.error("Failed to publish sequence: {}", result.cause().getMessage());
-                }
-            }
-        );
-    }
+   
     
     // ==================== SESSION HANDLERS ====================
 
@@ -476,30 +312,5 @@ public class HttpServerVerticle extends AbstractVerticle {
                .encode());
     }
 
-    /**
-     * Publish game status to MQTT
-     */
-    private void publishStatus(String message) {
-        if (mqttClient == null || !mqttClient.isConnected()) {
-            logger.warn("MQTT client not connected - cannot publish status");
-            return;
-        }
-
-        JsonObject payload = new JsonObject().put("status", message);
-
-        mqttClient.publish(
-            "simon/game/sendStatus",
-            Buffer.buffer(payload.encode()),
-            MqttQoS.AT_LEAST_ONCE,
-            false,
-            false,
-            result -> {
-                if (result.succeeded()) {
-                    logger.info("Status published successfully: {}", message);
-                } else {
-                    logger.error("Failed to publish status: {}", result.cause().getMessage());
-                }
-            }
-        );
-    }
+   
 }

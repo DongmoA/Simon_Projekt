@@ -1,32 +1,48 @@
 package com.example.mqtt;
 
 import java.util.Map;
+import java.util.HashMap;
+import java.util.Set;
+import java.util.HashSet;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
 import io.vertx.core.Vertx;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.eventbus.EventBus;
+import io.vertx.core.json.JsonObject;
 import io.vertx.mqtt.MqttClient;
 
+/**
+ * Main MQTT Controller for Simon Game - Cleaned Version
+ * Keeps original functionality + essential Simon Game features only
+ * Handles bidirectional communication between MQTT and EventBus
+ */
 public class MqttController {
-
     private static final Logger logger = LoggerFactory.getLogger(MqttController.class);
     private final MqttService mqttService;
     private final MqttClient mqttClient;
     private final EventBus eventBus;
-
     final String mqttMessagePrefix = System.getenv("MQTT_MESSAGE_PREFIX") != null ? System.getenv("MQTT_MESSAGE_PREFIX") : "test/";
+
+    // Connection tracking for players
+    private final Map<String, String> connectedPlayers = new ConcurrentHashMap<>(); // clientId -> playerId
+    private final Map<String, Long> lastHeartbeat = new ConcurrentHashMap<>(); // playerId -> timestamp
 
     public MqttController(MqttClient mqttClient, Vertx vertx) {
         this.mqttClient = mqttClient;
         this.mqttService = new MqttService(mqttClient);
         this.eventBus = vertx.eventBus();
+        
+        // Setup connection monitoring - SIMPLIFIED (every 3 minutes instead of 30s)
+        setupHeartbeatMonitoring(vertx);
     }
 
-    /* EVENTS empfangen und verarbeiten */
+    // ========== ORIGINAL EVENT BUS CONSUMERS (KEPT UNCHANGED) ==========
+    
     public void registerEventBusConsumers() {
+        // Original consumers
         this.eventBus.consumer("game.start", msg -> {
             logger.info("Message received via EventBus: 'game.start'");
             mqttService.publishGameStart();
@@ -41,38 +57,330 @@ public class MqttController {
             logger.info("Message received via EventBus: 'object.created'");
             mqttService.publishObjectCreated(msg.body().toString());
         });
+
         this.eventBus.consumer("mqtt.demo.message", msg -> {
             logger.info("Message received via EventBus: 'mqtt.message'");
             mqttService.publishDemoMessage(msg.body().toString());
         });
+
+        // ========== ESSENTIAL SIMON GAME EVENT BUS CONSUMERS ==========
+        
+        // Core game state events
+        eventBus.consumer("simon.game.status", msg -> {
+            JsonObject data = (JsonObject) msg.body();
+            mqttService.publishGameStatus(
+                data.getString("gameId"),
+                data.getString("state"),
+                data.getInteger("totalPlayers"),
+                data.getInteger("activePlayers"),
+                data.getInteger("currentRound")
+            );
+        });
+
+        eventBus.consumer("simon.game.sequence", msg -> {
+            JsonObject data = (JsonObject) msg.body();
+            mqttService.publishGameSequence(
+                data.getString("gameId"),
+                data.getInteger("round"),
+                data.getJsonArray("sequence").getList(),
+                data.getInteger("displaySpeed", 1000)
+            );
+        });
+
+        eventBus.consumer("simon.game.timer", msg -> {
+            JsonObject data = (JsonObject) msg.body();
+            mqttService.publishGameTimer(
+                data.getString("gameId"),
+                data.getInteger("seconds"),
+                data.getString("type")
+            );
+        });
+
+        // Results events - SIMPLIFIED SIGNATURES
+        eventBus.consumer("simon.round.results", msg -> {
+            JsonObject data = (JsonObject) msg.body();
+            mqttService.publishRoundResults(
+                data.getString("gameId"),
+                data.getInteger("round"),
+                data.getJsonArray("eliminated").getList(),
+                data.getJsonArray("remaining").getList(),
+                data.getString("roundWinner")
+            );
+        });
+
+        eventBus.consumer("simon.game.results", msg -> {
+            JsonObject data = (JsonObject) msg.body();
+            mqttService.publishFinalResults(
+                data.getString("gameId"),
+                data.getString("winner"),
+                data.getInteger("totalRounds")
+            );
+        });
+
+        // Players and feedback events
+        eventBus.consumer("simon.players.list", msg -> {
+            JsonObject data = (JsonObject) msg.body();
+            mqttService.publishPlayersList(
+                data.getString("gameId"),
+                data.getJsonArray("players").getList()
+            );
+        });
+
+        eventBus.consumer("simon.player.feedback", msg -> {
+            JsonObject data = (JsonObject) msg.body();
+            mqttService.publishPlayerFeedback(
+                data.getString("playerId"),
+                data.getString("gameId"),
+                data.getString("type"),
+                data.getString("message"),
+                data.getInteger("position"),
+                data.getInteger("round")
+            );
+        });
+
+        eventBus.consumer("simon.player.status", msg -> {
+            JsonObject data = (JsonObject) msg.body();
+            mqttService.publishPlayerStatus(
+                data.getString("playerId"),
+                data.getString("gameId"),
+                data.getString("status"),
+                data.getString("username")
+            );
+        });
+
+        // Connection events
+        eventBus.consumer("simon.player.connected", msg -> {
+            JsonObject data = (JsonObject) msg.body();
+            String playerId = data.getString("playerId");
+            String username = data.getString("username");
+            
+            connectedPlayers.put(data.getString("clientId", playerId), playerId);
+            lastHeartbeat.put(playerId, System.currentTimeMillis());
+            
+            mqttService.publishPlayerStatus(playerId, data.getString("gameId", ""), "connected", username);
+            logger.info("Player connected: {} ({})", username, playerId);
+        });
+
+        eventBus.consumer("simon.player.disconnected", msg -> {
+            JsonObject data = (JsonObject) msg.body();
+            String playerId = data.getString("playerId");
+            String username = data.getString("username");
+            
+            connectedPlayers.remove(data.getString("clientId", playerId));
+            lastHeartbeat.remove(playerId);
+            
+            mqttService.publishPlayerStatus(playerId, data.getString("gameId", ""), "disconnected", username);
+            logger.info("Player disconnected: {} ({})", username, playerId);
+        });
+
+        logger.info("✅ All EventBus consumers registered for Simon game");
     }
 
+    // ========== ORIGINAL MQTT CONSUMERS (EXTENDED) ==========
+    
     public void registerMqttConsumers() {
-
         mqttClient.publishHandler(message -> {
-
             Buffer payload = message.payload();
             String topic = message.topicName();
-
             logger.info("Message received via Mqtt. Topic: {}, Payload: {}", topic, payload);
 
+            // Original handlers
             if (topic.equals(mqttMessagePrefix + "demo/hello_world")) {
                 this.eventBus.publish("mqtt.demo.message", payload);
             } else if (topic.equals(mqttMessagePrefix + "output")) {
                 logger.info("Output message received: {}", payload.toString());
-            } else {
-                logger.info("Handler for topic: {} not implemented", topic);
-
+            } 
+            // ========== SIMON GAME HANDLERS ==========
+            else {
+                try {
+                    JsonObject data = payload.toJsonObject();
+                    handleSimonGameMessage(topic, data);
+                } catch (Exception e) {
+                    logger.error("Failed to parse MQTT message from topic {}: {}", topic, e.getMessage());
+                    mqttService.publishGameError("parse_error", 
+                        "Failed to parse message", 
+                        "Topic: " + topic + ", Error: " + e.getMessage());
+                }
             }
+        });
 
+        // Original + Simon Game subscriptions
+        Map<String, Integer> subscriptions = new HashMap<>();
+        subscriptions.put(mqttMessagePrefix + "demo/hello_world", 0);
+        subscriptions.put(mqttMessagePrefix + "output", 0);
+        
+        // ========== ESSENTIAL SIMON GAME SUBSCRIPTIONS ==========
+        
+        // Control topics - QoS 1 for reliable control
+        subscriptions.put(MqttTopics.CONTROL_GAME_START, 1);
+        subscriptions.put(MqttTopics.CONTROL_GAME_STOP, 1);
+        
+        // Player input topics - QoS 1 for reliable input processing
+        subscriptions.put(MqttTopics.PLAYER_BASE + "+/input", 1);
+        subscriptions.put(MqttTopics.PLAYER_BASE + "+/status", 1);
+
+        mqttClient.subscribe(subscriptions);
+        
+        logger.info("✅ Subscribed to {} MQTT topics for Simon game", subscriptions.size());
+        subscriptions.keySet().forEach(topic -> logger.debug("📥 Subscribed to: {}", topic));
+    }
+
+    // ========== SIMON GAME MESSAGE HANDLING ==========
+
+    /**
+     * Routes Simon Game MQTT messages to appropriate handlers
+     */
+    private void handleSimonGameMessage(String topic, JsonObject data) {
+        logger.debug("📥 Simon MQTT Message - Topic: {}, Data: {}", topic, data.encode());
+        
+        // Route messages based on topic patterns
+        if (topic.equals(MqttTopics.CONTROL_GAME_START)) {
+            handleGameStartControl(data);
+        } else if (topic.equals(MqttTopics.CONTROL_GAME_STOP)) {
+            handleGameStopControl(data);
+        } else if (topic.matches(MqttTopics.PLAYER_BASE + ".+/input")) {
+            String playerId = extractPlayerIdFromTopic(topic);
+            handlePlayerInput(playerId, data);
+        } else if (topic.matches(MqttTopics.PLAYER_BASE + ".+/status")) {
+            String playerId = extractPlayerIdFromTopic(topic);
+            handlePlayerStatusUpdate(playerId, data);
+        } else {
+            logger.debug("🤷 Unhandled Simon topic: {}", topic);
         }
-        );
+    }
 
+    // ========== CONTROL MESSAGE HANDLERS ==========
 
-        mqttClient.subscribe(Map.of(
-                mqttMessagePrefix + "demo/hello_world", 0,
-                mqttMessagePrefix + "output", 0
-        ));
+    private void handleGameStartControl(JsonObject data) {
+        logger.info("🎮 Game start control received");
+        eventBus.publish("game.control.start", data);
+    }
 
+    private void handleGameStopControl(JsonObject data) {
+        logger.info("🛑 Game stop control received");
+        eventBus.publish("game.control.stop", data);
+    }
+
+    // ========== PLAYER MESSAGE HANDLERS ==========
+
+    /**
+     * Handles player input from web controllers
+     */
+    private void handlePlayerInput(String playerId, JsonObject data) {
+        // SIMPLIFIED validation - only check critical fields
+        if (!validatePlayerInput(data)) {
+            logger.warn("❌ Invalid player input from {}: {}", playerId, data.encode());
+            mqttService.publishPlayerError(playerId, "invalid_input", 
+                "Invalid input format", data.encode());
+            return;
+        }
+        
+        // Update heartbeat for active player
+        lastHeartbeat.put(playerId, System.currentTimeMillis());
+        
+        // Forward to game logic via EventBus
+        data.put("playerId", playerId);
+        eventBus.publish("game.player.input", data);
+        
+        logger.debug("🎯 Player input from {}: {} at position {}", 
+            playerId, 
+            data.getString("color"), 
+            data.getInteger("position"));
+    }
+
+    /**
+     * Handles player status updates
+     */
+    private void handlePlayerStatusUpdate(String playerId, JsonObject data) {
+        data.put("playerId", playerId);
+        eventBus.publish("game.player.status.update", data);
+        logger.debug("👤 Player status update from {}: {}", playerId, data.getString("status"));
+    }
+
+    // ========== HELPER METHODS ==========
+
+    /**
+     * Extracts player ID from topic path
+     */
+    private String extractPlayerIdFromTopic(String topic) {
+        // Extract playerId from topic like "simon/player/{playerId}/input"
+        String[] parts = topic.split("/");
+        if (parts.length >= 3) {
+            return parts[2]; // Assuming structure: prefix/player/{id}/suffix
+        }
+        return null;
+    }
+
+    /**
+     * SIMPLIFIED validation - only check critical fields
+     */
+    private boolean validatePlayerInput(JsonObject data) {
+        return data.containsKey("color") && data.containsKey("position");
+    }
+
+    /**
+     * SIMPLIFIED heartbeat monitoring - every 3 minutes instead of 30s
+     */
+    private void setupHeartbeatMonitoring(Vertx vertx) {
+        // Check for inactive players every 3 minutes (less aggressive)
+        vertx.setPeriodic(180000, id -> {
+            long now = System.currentTimeMillis();
+            long timeoutThreshold = 120000; // 2 minutes timeout
+            
+            Set<String> inactivePlayers = new HashSet<>();
+            
+            lastHeartbeat.forEach((playerId, lastSeen) -> {
+                if (now - lastSeen > timeoutThreshold) {
+                    inactivePlayers.add(playerId);
+                }
+            });
+            
+            // Remove inactive players and notify game logic
+            inactivePlayers.forEach(playerId -> {
+                logger.warn("⚠️ Player {} inactive - removing", playerId);
+                lastHeartbeat.remove(playerId);
+                connectedPlayers.entrySet().removeIf(entry -> entry.getValue().equals(playerId));
+                
+                // Notify game logic about timeout
+                JsonObject disconnectData = new JsonObject()
+                    .put("playerId", playerId)
+                    .put("reason", "timeout");
+                eventBus.publish("game.player.timeout", disconnectData);
+            });
+            
+            if (!inactivePlayers.isEmpty()) {
+                logger.info("🧹 Cleaned up {} inactive players", inactivePlayers.size());
+            }
+        });
+    }
+
+    // ========== PUBLIC API METHODS ==========
+
+    /**
+     * Gets the MQTT service instance
+     */
+    public MqttService getMqttService() {
+        return mqttService;
+    }
+
+    /**
+     * Gets set of currently connected player IDs
+     */
+    public Set<String> getConnectedPlayers() {
+        return new HashSet<>(connectedPlayers.values());
+    }
+
+    /**
+     * Gets count of connected players
+     */
+    public int getConnectedPlayerCount() {
+        return connectedPlayers.size();
+    }
+
+    /**
+     * Checks if specific player is connected
+     */
+    public boolean isPlayerConnected(String playerId) {
+        return connectedPlayers.containsValue(playerId);
     }
 }
