@@ -223,10 +223,12 @@ class MqttService {
             this.subscribe(topic);
         });
         
-        // Subscribe to authentication topics
+        // Subscribe to authentication and lobby response topics
         const authTopics = [
             'LOGIN_RESPONSE',
-            'REGISTER_RESPONSE'
+            'REGISTER_RESPONSE',
+            'LOBBY_SESSION_JOIN_RESPONSE',
+            'LOBBY_SESSION_READY_RESPONSE'
         ];
         
         authTopics.forEach(topic => {

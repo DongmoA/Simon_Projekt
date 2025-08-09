@@ -35,6 +35,11 @@ document.addEventListener('DOMContentLoaded', function() {
     setTimeout(() => {
         document.body.classList.add('loaded');
     }, 500);
+
+    // If a retained session snapshot was received before handlers bound, apply it now
+    if (window.__lastSessionUpdate) {
+        try { window.handleLobbySessionUpdate(window.__lastSessionUpdate); } catch (e) {}
+    }
 });
 // Handle realtime lobby session update from MQTT
 window.handleLobbySessionUpdate = function(session) {
@@ -243,6 +248,9 @@ async function handleCreateSession() {
         }
 
         console.log('✅ Backend-Session erfolgreich erstellt');
+
+        // Allow live lobby updates in this tab from now on
+        window.__allowLobbyUpdates = true;
 
         // Optional: start local simulation only if enabled
         if (USE_SIMULATION) {
@@ -1002,6 +1010,9 @@ function resetSession() {
     
     addSystemMessage('Session zurückgesetzt');
     console.log('🔄 Session reset');
+
+    // Stop receiving MQTT retained/live updates until a new session is created
+    window.__allowLobbyUpdates = false;
 }
 
 // Fonction pour démarrer le jeu (quand tous les joueurs sont prêts)

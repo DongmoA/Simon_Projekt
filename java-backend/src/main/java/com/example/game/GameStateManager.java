@@ -59,20 +59,18 @@ public class GameStateManager {
     }
 
     /**
-     * Create session only - no player is added
+     * Create a fresh session with no players. Always resets any previous state.
      */
     public Future<JsonObject> createSessionOnly() {
         Promise<JsonObject> promise = Promise.promise();
 
-        // If a session is already active with players, do not override
-        if (currentLobbyId != -1 && !playerStates.isEmpty()) {
-            promise.fail("A session is already active");
-            return promise.future();
-        }
-
-        // If there is an empty session, reset it first
-        if (currentLobbyId != -1 && playerStates.isEmpty()) {
-            resetSession();
+        // Always reset in-memory state to guarantee an empty session
+        if (currentLobbyId != -1 || !playerStates.isEmpty()) {
+            cancelCountdown();
+            playerStates.clear();
+            gameState = GameState.WAITING;
+            currentLobbyId = -1;
+            joinOrderCounter = 1;
         }
 
         createNewLobby()
@@ -81,7 +79,7 @@ public class GameStateManager {
                 gameState = GameState.WAITING;
                 joinOrderCounter = 1;
 
-                logger.info("Session created successfully with lobbyId: {}", currentLobbyId);
+                logger.info("Session created successfully with lobbyId: {} (empty)", currentLobbyId);
                 promise.complete(getSessionInfo());
             })
             .onFailure(error -> {
@@ -106,7 +104,8 @@ public class GameStateManager {
                 }
 
                 String username = profile.getString("username");
-                int avatarId = profile.getInteger("avatar", 1);
+                Integer avatarBoxed = profile.getInteger("avatar");
+                int avatarId = avatarBoxed != null ? avatarBoxed.intValue() : 1;
 
                 // Require an active session
                 if (currentLobbyId == -1) {
@@ -144,6 +143,7 @@ public class GameStateManager {
                 if (added) {
                     // Add to local state
                     PlayerState playerState = new PlayerState(username);
+                    playerState.avatarId = avatarId;
                     playerState.status = PlayerStatus.ACTIVE; // Default waiting
                     playerStates.put(playerId, playerState);
 
@@ -151,7 +151,7 @@ public class GameStateManager {
 
                     // Notify via EventBus and MQTT lobby session update
                     JsonObject update = getSessionInfo();
-                    update.put("lastEvent", "player_joined").put("joinedPlayerId", playerId);
+                    update.put("lastEvent", "player_joined").put("joinedPlayerId", playerId).put("joinedAvatarId", avatarId);
                     eventBus.publish("session.player.joined", new JsonObject()
                         .put("playerId", playerId)
                         .put("username", username)
@@ -260,11 +260,12 @@ public class GameStateManager {
                 .put("playerId", playerId)
                 .put("username", playerState.username)
                 .put("status", playerState.status.toString())
-                .put("score", playerState.score);
+                .put("score", playerState.score)
+                .put("avatarId", playerState.avatarId);
             playersArray.add(playerInfo);
         });
 
-        return new JsonObject()
+        JsonObject session = new JsonObject()
             .put("sessionId", currentLobbyId)
             .put("state", gameState.toString())
             .put("playerCount", playerStates.size())
@@ -272,6 +273,12 @@ public class GameStateManager {
             .put("minPlayers", MIN_PLAYERS)
             .put("players", playersArray)
             .put("canStart", canStartGame());
+
+        // Ensure consistent fields even when no session exists
+        if (currentLobbyId == -1) {
+            session.put("state", GameState.WAITING.toString());
+        }
+        return session;
     }
 
     /**

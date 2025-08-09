@@ -177,6 +177,8 @@ public class HttpServerVerticle extends AbstractVerticle {
                        .put("session", sessionInfo)
                        .encode());
 
+                // Publier un update lobby immédiatement pour vider l'affichage côté lobby
+                vertx.eventBus().publish("lobby.session.update", sessionInfo.copy().put("lastEvent", "session_created"));
                 logger.info("Session created successfully");
             })
             .onFailure(error -> {

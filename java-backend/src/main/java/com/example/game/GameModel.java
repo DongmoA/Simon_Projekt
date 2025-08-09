@@ -21,6 +21,7 @@ public class GameModel {
         public final String username;
         public int score = 0;
         public PlayerStatus status = PlayerStatus.ACTIVE;
+        public int avatarId = 1;
 
         public PlayerState(String username) {
             this.username = username;

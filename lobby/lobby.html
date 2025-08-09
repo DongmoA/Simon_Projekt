@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
-    <script src="/controller/env.js"></script>
+    <script src="env.js"></script>
 </head>
 <body>
     <!-- Effets de fond gaming -->
@@ -124,13 +124,21 @@
 
     <script>
     (function(){
+      // Disable lobby updates until user explicitly creates a session
+      window.__allowLobbyUpdates = false;
       try {
         const host = window.__ENV__?.MQTT_BROKER_URL || 'iti-mqtt.mni.thm.de';
         const port = parseInt(window.__ENV__?.MQTT_BROKER_PORT || '9001', 10);
         const user = window.__ENV__?.MQTT_USERNAME || 'group-53';
-        const pass = window.__ENV__?.MQTT_PASSWORD || '';
+        const pass = window.__ENV__?.MQTT_PASSWORD || undefined;
         const prefix = window.__ENV__?.MQTT_MESSAGE_PREFIX || 'group-53/';
         const wsUrl = `ws://${host}:${port}`;
+
+        if (!pass) {
+          console.error('[LOBBY] MQTT_PASSWORD manquant. Vérifiez que `lobby/env.js` est bien chargé.');
+          return;
+        }
+
         const client = mqtt.connect(wsUrl, {
           username: user,
           password: pass,
@@ -144,8 +152,13 @@
             if (err) console.error('[LOBBY] Subscribe error', err);
           });
         });
-        client.on('message', function(topic, payload){
+        client.on('message', function(topic, payload, packet){
           try {
+            // Ignore lobby updates entirely until user explicitly enables them
+            if (!window.__allowLobbyUpdates && topic.includes('lobby/session/update')) {
+              console.log('[LOBBY] Ignoring lobby/session/update (updates disabled)');
+              return;
+            }
             const msg = JSON.parse(payload.toString());
             if (topic.includes('lobby/session/update')) {
               window.__lastSessionUpdate = msg;
