@@ -7,7 +7,7 @@ package com.example.mqtt;
 public class MqttTopics {
     // Base prefix from environment or default
     public static final String BASE_PREFIX = System.getenv("MQTT_MESSAGE_PREFIX") != null 
-        ? System.getenv("MQTT_MESSAGE_PREFIX") : "simon/";
+        ? System.getenv("MQTT_MESSAGE_PREFIX") : "group-53/";
     
     // ========== GLOBAL GAME TOPICS ==========
     public static final String GAME_STATUS = BASE_PREFIX + "game/status";

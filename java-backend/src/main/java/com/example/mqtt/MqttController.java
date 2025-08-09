@@ -24,7 +24,7 @@ public class MqttController {
     private final MqttService mqttService;
     private final MqttClient mqttClient;
     private final EventBus eventBus;
-    final String mqttMessagePrefix = System.getenv("MQTT_MESSAGE_PREFIX") != null ? System.getenv("MQTT_MESSAGE_PREFIX") : "test/";
+    final String mqttMessagePrefix = System.getenv("MQTT_MESSAGE_PREFIX") != null ? System.getenv("MQTT_MESSAGE_PREFIX") : "group-53/";
 
     // Connection tracking for players
     private final Map<String, String> connectedPlayers = new ConcurrentHashMap<>(); // clientId -> playerId
@@ -238,10 +238,10 @@ public class MqttController {
             handleGameStartControl(data);
         } else if (topic.equals(MqttTopics.CONTROL_GAME_STOP)) {
             handleGameStopControl(data);
-        } else if (topic.matches(MqttTopics.PLAYER_BASE + ".+/input")) {
+        } else if (topic.matches(MqttTopics.PLAYER_BASE + "+/input")) {
             String playerId = extractPlayerIdFromTopic(topic);
             handlePlayerInput(playerId, data);
-        } else if (topic.matches(MqttTopics.PLAYER_BASE + ".+/status")) {
+        } else if (topic.matches(MqttTopics.PLAYER_BASE + "+/status")) {
             String playerId = extractPlayerIdFromTopic(topic);
             handlePlayerStatusUpdate(playerId, data);
         } else {

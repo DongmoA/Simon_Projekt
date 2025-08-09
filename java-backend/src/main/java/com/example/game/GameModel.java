@@ -12,6 +12,7 @@ public class GameModel {
     public enum PlayerStatus {
         READY,
         WAITING,
+        ACTIVE,
         ELIMINATED,
         WINNER
     }
