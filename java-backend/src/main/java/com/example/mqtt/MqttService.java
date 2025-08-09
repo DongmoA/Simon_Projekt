@@ -195,6 +195,37 @@ public class MqttService {
         logger.info("💬 Player {} feedback: {} - {}", playerId, type, message);
     }
 
+    // ========== AUTH PUBLISHING METHODS ==========
+
+    public void publishAuthLoginResponse(JsonObject response) {
+        publishMessage(MqttTopics.AUTH_LOGIN_RESPONSE, response, MqttQoS.AT_LEAST_ONCE);
+        logger.info("[AUTH] Published login response: {}", response.encode());
+    }
+
+    public void publishAuthRegisterResponse(JsonObject response) {
+        publishMessage(MqttTopics.AUTH_REGISTER_RESPONSE, response, MqttQoS.AT_LEAST_ONCE);
+        logger.info("[AUTH] Published register response: {}", response.encode());
+    }
+
+    // Lobby/session responses
+    public void publishLobbyJoinResponse(JsonObject response) {
+        publishMessage(MqttTopics.LOBBY_SESSION_JOIN_RESPONSE, response, MqttQoS.AT_LEAST_ONCE);
+        logger.info("[LOBBY] Published join response: {}", response.encode());
+    }
+    public void publishLobbyReadyResponse(JsonObject response) {
+        publishMessage(MqttTopics.LOBBY_SESSION_READY_RESPONSE, response, MqttQoS.AT_LEAST_ONCE);
+        logger.info("[LOBBY] Published ready response: {}", response.encode());
+    }
+    public void publishLobbyResetResponse(JsonObject response) {
+        publishMessage(MqttTopics.LOBBY_SESSION_RESET_RESPONSE, response, MqttQoS.AT_LEAST_ONCE);
+        logger.info("[LOBBY] Published reset response: {}", response.encode());
+    }
+
+    public void publishLobbySessionUpdate(JsonObject session) {
+        publishMessage(MqttTopics.LOBBY_SESSION_UPDATE, session, MqttQoS.AT_LEAST_ONCE, true);
+        logger.debug("[LOBBY] Published session update: {}", session.encode());
+    }
+
     // ========== CONTROL MESSAGING ==========
 
     /**

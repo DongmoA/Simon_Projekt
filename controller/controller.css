@@ -1,0 +1,888 @@
+/* Reset et variables */
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+:root {
+    /* Couleurs Simon en version gaming */
+    --simon-red: #FF3333;
+    --simon-green: #33FF33;
+    --simon-blue: #3333FF;
+    --simon-yellow: #FFFF33;
+    
+    /* Couleurs gaming */
+    --bg-dark: #0a0a0a;
+    --bg-gray: #1a1a1a;
+    --panel-bg: #2a2a2a;
+    --border-light: #4a4a4a;
+    --text-primary: #ffffff;
+    --text-secondary: #cccccc;
+    --accent-cyan: #00ffff;
+    
+    /* Polices gaming */
+    --font-pixel: 'Press Start 2P', monospace;
+    --font-tech: 'Orbitron', monospace;
+}
+
+/* Corps principal */
+body {
+    font-family: var(--font-tech);
+    background: linear-gradient(135deg, var(--bg-dark) 0%, #1a0a1a 50%, var(--bg-dark) 100%);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+    color: var(--text-primary);
+    padding: 10px;
+}
+
+body::before {
+    content: '';
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: 
+        radial-gradient(circle at 25% 25%, rgba(255, 51, 51, 0.1) 0%, transparent 50%),
+        radial-gradient(circle at 75% 25%, rgba(51, 255, 51, 0.1) 0%, transparent 50%),
+        radial-gradient(circle at 25% 75%, rgba(51, 51, 255, 0.1) 0%, transparent 50%),
+        radial-gradient(circle at 75% 75%, rgba(255, 255, 51, 0.1) 0%, transparent 50%);
+    z-index: -1;
+}
+
+/* Grille de pixels en arrière-plan */
+.pixel-grid {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background-image: 
+        linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+    background-size: 20px 20px;
+    z-index: -1;
+    animation: gridPulse 4s ease-in-out infinite;
+}
+
+@keyframes gridPulse {
+    0%, 100% { opacity: 0.3; }
+    50% { opacity: 0.6; }
+}
+
+/* Header du jeu */
+.game-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 20px;
+    background: var(--panel-bg);
+    border: 2px solid var(--border-light);
+    border-radius: 15px;
+    margin-bottom: 10px;
+    box-shadow: 0 5px 15px rgba(0, 0, 0, 0.5);
+}
+
+.game-title {
+    font-family: var(--font-pixel);
+    font-size: clamp(12px, 4vw, 18px);
+    color: var(--accent-cyan);
+    text-shadow: 0 0 10px var(--accent-cyan);
+}
+
+.game-stats {
+    display: flex;
+    gap: 30px;
+    align-items: center;
+}
+
+.stat-item {
+    text-align: center;
+}
+
+.stat-label {
+    font-family: var(--font-pixel);
+    font-size: clamp(6px, 2vw, 8px);
+    color: var(--text-secondary);
+    display: block;
+    margin-bottom: 5px;
+}
+
+.stat-value {
+    font-family: var(--font-tech);
+    font-size: clamp(14px, 3.5vw, 20px);
+    color: var(--text-primary);
+    font-weight: bold;
+}
+
+.stat-value.score {
+    color: var(--simon-green);
+    text-shadow: 0 0 8px var(--simon-green);
+}
+
+.stat-value.time {
+    color: var(--simon-yellow);
+    text-shadow: 0 0 8px var(--simon-yellow);
+}
+
+.stat-value.players {
+    color: var(--simon-blue);
+    text-shadow: 0 0 8px var(--simon-blue);
+}
+
+/* Spieler Avatar Section */
+.player-avatar-section {
+    margin-bottom: 15px;
+}
+
+.avatar-container {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.avatar-placeholder {
+    background: var(--panel-bg);
+    border: 2px solid var(--border-light);
+    border-radius: 15px;
+    padding: 15px 25px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.avatar-placeholder:hover {
+    background: var(--accent-cyan);
+    color: var(--bg-dark);
+    box-shadow: 0 0 15px var(--accent-cyan);
+}
+
+.avatar-icon {
+    font-size: 24px;
+}
+
+.login-prompt {
+    font-family: var(--font-pixel);
+    font-size: clamp(6px, 2vw, 8px);
+}
+
+.player-card {
+    background: var(--panel-bg);
+    border: 2px solid var(--border-light);
+    border-radius: 15px;
+    padding: 15px;
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    position: relative;
+    box-shadow: 0 5px 15px rgba(0, 0, 0, 0.5);
+}
+
+.avatar-image {
+    width: 50px;
+    height: 50px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.minecraft-avatar {
+    width: 48px;
+    height: 48px;
+    background: linear-gradient(135deg, var(--simon-green), #00cc00);
+    border: 2px solid var(--border-light);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-pixel);
+    font-size: 20px;
+    color: white;
+    text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.8);
+    box-shadow: 0 0 10px rgba(51, 255, 51, 0.5);
+}
+
+.player-details {
+    flex: 1;
+}
+
+.player-name {
+    font-family: var(--font-pixel);
+    font-size: clamp(8px, 2.5vw, 10px);
+    color: var(--accent-cyan);
+    text-shadow: 0 0 5px var(--accent-cyan);
+    margin-bottom: 3px;
+}
+
+.player-level {
+    font-family: var(--font-tech);
+    font-size: clamp(6px, 2vw, 8px);
+    color: var(--simon-yellow);
+    text-shadow: 0 0 5px var(--simon-yellow);
+    margin-bottom: 3px;
+}
+
+.connection-badge {
+    font-family: var(--font-pixel);
+    font-size: clamp(6px, 1.5vw, 7px);
+    padding: 2px 6px;
+    border-radius: 4px;
+    text-transform: uppercase;
+}
+
+.connection-badge.offline {
+    background: rgba(255, 51, 51, 0.3);
+    color: var(--simon-red);
+    border: 1px solid var(--simon-red);
+}
+
+.connection-badge.online {
+    background: rgba(51, 255, 51, 0.3);
+    color: var(--simon-green);
+    border: 1px solid var(--simon-green);
+}
+
+.logout-btn {
+    position: absolute;
+    top: 5px;
+    right: 8px;
+    background: var(--simon-red);
+    border: 1px solid #ff0000;
+    color: white;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 12px;
+    transition: all 0.3s ease;
+}
+
+.logout-btn:hover {
+    background: #ff0000;
+    transform: scale(1.1);
+    box-shadow: 0 0 10px var(--simon-red);
+}
+
+/* Login Modal */
+.login-modal {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.8);
+    display: none;
+    justify-content: center;
+    align-items: center;
+    z-index: 2000;
+}
+
+.login-form {
+    background: var(--panel-bg);
+    border: 3px solid var(--border-light);
+    border-radius: 20px;
+    padding: 30px;
+    width: min(400px, 90vw);
+    text-align: center;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7);
+}
+
+.login-title {
+    font-family: var(--font-pixel);
+    font-size: clamp(12px, 4vw, 16px);
+    color: var(--accent-cyan);
+    text-shadow: 0 0 10px var(--accent-cyan);
+    margin-bottom: 20px;
+}
+
+.form-group {
+    margin-bottom: 15px;
+    text-align: left;
+}
+
+.form-label {
+    font-family: var(--font-pixel);
+    font-size: clamp(6px, 2vw, 8px);
+    color: var(--text-secondary);
+    display: block;
+    margin-bottom: 5px;
+}
+
+.form-input {
+    width: 100%;
+    padding: 10px;
+    background: var(--bg-gray);
+    border: 2px solid var(--border-light);
+    border-radius: 8px;
+    color: var(--text-primary);
+    font-family: var(--font-tech);
+    font-size: clamp(10px, 3vw, 12px);
+}
+
+.form-input:focus {
+    border-color: var(--accent-cyan);
+    box-shadow: 0 0 10px rgba(0, 255, 255, 0.3);
+    outline: none;
+}
+
+.form-buttons {
+    display: flex;
+    gap: 10px;
+    margin-top: 20px;
+}
+
+.form-button {
+    flex: 1;
+    padding: 10px;
+    background: var(--panel-bg);
+    border: 2px solid var(--border-light);
+    color: var(--text-primary);
+    font-family: var(--font-pixel);
+    font-size: clamp(6px, 2vw, 8px);
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+.form-button.primary {
+    background: var(--simon-green);
+    border-color: var(--simon-green);
+    color: var(--bg-dark);
+}
+
+.form-button:hover {
+    background: var(--accent-cyan);
+    color: var(--bg-dark);
+    box-shadow: 0 0 15px var(--accent-cyan);
+}
+
+.register-link {
+    margin-top: 15px;
+    font-family: var(--font-tech);
+    font-size: clamp(8px, 2vw, 10px);
+    color: var(--text-secondary);
+}
+
+.register-link a {
+    color: var(--accent-cyan);
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.register-link a:hover {
+    text-shadow: 0 0 5px var(--accent-cyan);
+}
+
+/* Modal d'inscription */
+.register-modal {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.8);
+    display: none;
+    justify-content: center;
+    align-items: center;
+    z-index: 2000;
+}
+
+.register-form {
+    background: var(--panel-bg);
+    border: 3px solid var(--border-light);
+    border-radius: 20px;
+    padding: 30px;
+    width: min(400px, 90vw);
+    text-align: center;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7);
+}
+
+.register-title {
+    font-family: var(--font-pixel);
+    font-size: clamp(12px, 4vw, 16px);
+    color: var(--accent-cyan);
+    text-shadow: 0 0 10px var(--accent-cyan);
+    margin-bottom: 20px;
+}
+
+.login-link {
+    margin-top: 15px;
+    font-family: var(--font-tech);
+    font-size: clamp(8px, 2vw, 10px);
+    color: var(--text-secondary);
+}
+
+.login-link a {
+    color: var(--accent-cyan);
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.login-link a:hover {
+    text-shadow: 0 0 5px var(--accent-cyan);
+}
+
+.network-banner {
+    background: var(--panel-bg);
+    border: 2px solid var(--border-light);
+    border-radius: 10px;
+    padding: 8px 15px;
+    margin-bottom: 8px;
+    text-align: center;
+}
+
+.network-info {
+    font-family: var(--font-pixel);
+    font-size: clamp(6px, 2vw, 8px);
+    color: var(--accent-cyan);
+    text-shadow: 0 0 5px var(--accent-cyan);
+}
+
+.network-status {
+    font-family: var(--font-tech);
+    font-size: clamp(8px, 2.5vw, 10px);
+    color: var(--text-secondary);
+    margin-top: 3px;
+}
+
+.network-status.connected {
+    color: var(--simon-green);
+    text-shadow: 0 0 10px var(--simon-green);
+    animation: pulse 2s infinite;
+}
+
+.network-status.disconnected {
+    color: var(--simon-red);
+    text-shadow: 0 0 10px var(--simon-red);
+}
+
+/* Zone de jeu principale */
+.game-container {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    position: relative;
+}
+
+/* Simon Board - Style Gaming RESPONSIVE */
+.simon-board {
+    width: min(400px, 80vw);
+    height: min(400px, 80vw);
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 8px;
+    border: 6px solid var(--border-light);
+    border-radius: 30px;
+    background: var(--panel-bg);
+    box-shadow: 
+        0 0 30px rgba(0, 255, 255, 0.3),
+        inset 0 0 30px rgba(0, 0, 0, 0.5);
+}
+
+.simon-quarter {
+    position: relative;
+    border-radius: 20px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    border: 4px solid rgba(255, 255, 255, 0.2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 120px;
+    overflow: hidden;
+}
+
+.simon-quarter.red-quarter {
+    background: linear-gradient(135deg, var(--simon-red), #cc0000);
+    box-shadow: inset 0 0 20px rgba(255, 51, 51, 0.3);
+}
+
+.simon-quarter.green-quarter {
+    background: linear-gradient(135deg, var(--simon-green), #00cc00);
+    box-shadow: inset 0 0 20px rgba(51, 255, 51, 0.3);
+}
+
+.simon-quarter.blue-quarter {
+    background: linear-gradient(135deg, var(--simon-blue), #0000cc);
+    box-shadow: inset 0 0 20px rgba(51, 51, 255, 0.3);
+}
+
+.simon-quarter.yellow-quarter {
+    background: linear-gradient(135deg, var(--simon-yellow), #cccc00);
+    box-shadow: inset 0 0 20px rgba(255, 255, 51, 0.3);
+}
+
+.simon-quarter:hover {
+    transform: scale(1.05);
+    box-shadow: 0 0 25px currentColor;
+}
+
+.simon-quarter.active {
+    transform: scale(1.1);
+    box-shadow: 0 0 40px currentColor;
+    border-color: white;
+    filter: brightness(1.5);
+}
+
+.simon-quarter.disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.quarter-inner {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.1);
+    position: relative;
+}
+
+.quarter-number {
+    font-family: var(--font-pixel);
+    font-size: clamp(16px, 4vw, 24px);
+    color: white;
+    text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+    margin-bottom: 10px;
+}
+
+.quarter-key {
+    font-family: var(--font-pixel);
+    font-size: clamp(8px, 2vw, 12px);
+    color: rgba(255, 255, 255, 0.8);
+    text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+    background: rgba(0, 0, 0, 0.3);
+    padding: 3px 8px;
+    border-radius: 4px;
+}
+
+/* Centre du Simon */
+.simon-center {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: min(100px, 20vw);
+    height: min(100px, 20vw);
+    background: var(--panel-bg);
+    border: 4px solid var(--border-light);
+    border-radius: 50%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 20px rgba(0, 255, 255, 0.5);
+    z-index: 10;
+}
+
+.center-info {
+    text-align: center;
+}
+
+.center-level {
+    font-family: var(--font-pixel);
+    font-size: clamp(6px, 1.5vw, 8px);
+    color: var(--accent-cyan);
+    text-shadow: 0 0 5px var(--accent-cyan);
+    margin-bottom: 3px;
+}
+
+.center-round {
+    font-family: var(--font-pixel);
+    font-size: clamp(8px, 2vw, 12px);
+    color: var(--text-primary);
+    font-weight: bold;
+}
+
+/* Control Panel */
+.control-panel {
+    position: absolute;
+    bottom: 20px;
+    left: 20px;
+    right: 20px;
+    background: var(--panel-bg);
+    border: 2px solid var(--border-light);
+    border-radius: 15px;
+    padding: 15px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    box-shadow: 0 5px 15px rgba(0, 0, 0, 0.5);
+}
+
+.session-controls {
+    display: flex;
+    gap: 15px;
+    align-items: center;
+}
+
+.control-button {
+    background: var(--panel-bg);
+    border: 2px solid var(--border-light);
+    color: var(--text-primary);
+    font-family: var(--font-pixel);
+    font-size: clamp(6px, 2vw, 8px);
+    padding: 8px 15px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    text-transform: uppercase;
+}
+
+.control-button:hover {
+    background: var(--accent-cyan);
+    color: var(--bg-dark);
+    box-shadow: 0 0 15px var(--accent-cyan);
+}
+
+.control-button.primary {
+    background: var(--simon-green);
+    border-color: var(--simon-green);
+    color: var(--bg-dark);
+}
+
+.control-button.primary:hover {
+    background: #00ff00;
+    box-shadow: 0 0 15px var(--simon-green);
+}
+
+.control-button.danger {
+    background: var(--simon-red);
+    border-color: var(--simon-red);
+    color: white;
+}
+
+.control-button.danger:hover {
+    background: #ff0000;
+    box-shadow: 0 0 15px var(--simon-red);
+}
+
+.player-info {
+    text-align: right;
+}
+
+.player-name {
+    font-family: var(--font-pixel);
+    font-size: clamp(8px, 2.5vw, 10px);
+    color: var(--accent-cyan);
+    text-shadow: 0 0 5px var(--accent-cyan);
+}
+
+.player-status {
+    font-family: var(--font-tech);
+    font-size: clamp(6px, 2vw, 8px);
+    color: var(--text-secondary);
+    margin-top: 3px;
+}
+
+.player-status.ready {
+    color: var(--simon-green);
+}
+
+.player-status.waiting {
+    color: var(--simon-yellow);
+}
+
+/* Messages de jeu */
+.game-message {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(0, 0, 0, 0.9);
+    border: 3px solid var(--accent-cyan);
+    border-radius: 15px;
+    padding: 20px 30px;
+    text-align: center;
+    z-index: 1000;
+    display: none;
+}
+
+.message-title {
+    font-family: var(--font-pixel);
+    font-size: clamp(12px, 4vw, 18px);
+    color: var(--accent-cyan);
+    text-shadow: 0 0 10px var(--accent-cyan);
+    margin-bottom: 10px;
+}
+
+.message-text {
+    font-family: var(--font-tech);
+    font-size: clamp(10px, 3vw, 14px);
+    color: var(--text-primary);
+}
+
+/* Animations */
+@keyframes pulse {
+    0%, 100% {
+        transform: scale(1);
+    }
+    50% {
+        transform: scale(1.05);
+    }
+}
+
+@keyframes flashColor {
+    0%, 100% {
+        filter: brightness(1);
+    }
+    50% {
+        filter: brightness(1.8);
+    }
+}
+
+.simon-quarter.flash {
+    animation: flashColor 0.6s ease-in-out;
+}
+
+.pulse-effect {
+    animation: pulse 1s ease-in-out infinite;
+}
+
+/* Effets de particules */
+.particles-container {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: -1;
+}
+
+.particle {
+    position: absolute;
+    width: 8px;
+    height: 8px;
+    animation: particleFloat 8s linear infinite;
+}
+
+.particle.red { 
+    background: var(--simon-red); 
+    box-shadow: 0 0 10px var(--simon-red);
+}
+.particle.green { 
+    background: var(--simon-green); 
+    box-shadow: 0 0 10px var(--simon-green);
+}
+.particle.blue { 
+    background: var(--simon-blue); 
+    box-shadow: 0 0 10px var(--simon-blue);
+}
+.particle.yellow { 
+    background: var(--simon-yellow); 
+    box-shadow: 0 0 10px var(--simon-yellow);
+}
+
+@keyframes particleFloat {
+    0% {
+        transform: translateY(100vh) rotate(0deg);
+        opacity: 0;
+    }
+    10% {
+        opacity: 1;
+    }
+    90% {
+        opacity: 1;
+    }
+    100% {
+        transform: translateY(-20px) rotate(360deg);
+        opacity: 0;
+    }
+}
+
+/* Media Queries pour mobile */
+@media (max-width: 768px) {
+    .game-header {
+        padding: 8px 15px;
+        margin-bottom: 8px;
+    }
+
+    .game-stats {
+        gap: 15px;
+    }
+
+    .simon-board {
+        width: min(350px, 85vw);
+        height: min(350px, 85vw);
+        gap: 6px;
+    }
+
+    .simon-quarter {
+        min-height: 80px;
+        border-radius: 15px;
+    }
+
+    .control-panel {
+        bottom: 10px;
+        left: 10px;
+        right: 10px;
+        padding: 12px;
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .session-controls {
+        gap: 10px;
+    }
+}
+
+@media (max-width: 480px) {
+    .simon-board {
+        width: min(300px, 90vw);
+        height: min(300px, 90vw);
+        gap: 4px;
+    }
+
+    .simon-quarter {
+        min-height: 60px;
+        border-radius: 10px;
+    }
+
+    .simon-center {
+        width: min(80px, 18vw);
+        height: min(80px, 18vw);
+    }
+}
+
+/* Animation d'entrée */
+body:not(.loaded) .game-container {
+    opacity: 0;
+    transform: scale(0.8);
+}
+
+body.loaded .game-container {
+    opacity: 1;
+    transform: scale(1);
+    transition: all 0.8s ease-out;
+}
+
+/* Effets spéciaux pour les tours */
+.game-waiting .simon-board {
+    animation: pulse 2s ease-in-out infinite;
+}
+
+.game-playing .simon-center {
+    box-shadow: 0 0 30px var(--accent-cyan);
+}
+
+.game-eliminated .simon-board {
+    opacity: 0.5;
+    filter: grayscale(70%);
+}

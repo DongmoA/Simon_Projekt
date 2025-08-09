@@ -59,9 +59,43 @@ public class GameStateManager {
     }
 
     /**
-     * Create or join session - called when player enters multiplayer lobby
+     * Create session only - no player is added
      */
-    public Future<JsonObject> createOrJoinSession(int playerId) {
+    public Future<JsonObject> createSessionOnly() {
+        Promise<JsonObject> promise = Promise.promise();
+
+        // If a session is already active with players, do not override
+        if (currentLobbyId != -1 && !playerStates.isEmpty()) {
+            promise.fail("A session is already active");
+            return promise.future();
+        }
+
+        // If there is an empty session, reset it first
+        if (currentLobbyId != -1 && playerStates.isEmpty()) {
+            resetSession();
+        }
+
+        createNewLobby()
+            .onSuccess(lobbyId -> {
+                currentLobbyId = lobbyId;
+                gameState = GameState.WAITING;
+                joinOrderCounter = 1;
+
+                logger.info("Session created successfully with lobbyId: {}", currentLobbyId);
+                promise.complete(getSessionInfo());
+            })
+            .onFailure(error -> {
+                logger.error("Failed to create lobby: {}", error.getMessage());
+                promise.fail("Failed to create session");
+            });
+
+        return promise.future();
+    }
+
+    /**
+     * Join existing session - fails if no active session
+     */
+    public Future<JsonObject> joinSession(int playerId) {
         Promise<JsonObject> promise = Promise.promise();
 
         DatabaseClient.getPlayerProfile(playerId)
@@ -74,20 +108,12 @@ public class GameStateManager {
                 String username = profile.getString("username");
                 int avatarId = profile.getInteger("avatar", 1);
 
-                // Create lobby if first player
+                // Require an active session
                 if (currentLobbyId == -1) {
-                    createNewLobby()
-                        .onSuccess(lobbyId -> {
-                            currentLobbyId = lobbyId;
-                            addPlayerToSession(playerId, username, avatarId, promise);
-                        })
-                        .onFailure(error -> {
-                            logger.error("Failed to create lobby: {}", error.getMessage());
-                            promise.fail("Failed to create session");
-                        });
-                } else {
-                    addPlayerToSession(playerId, username, avatarId, promise);
+                    promise.fail("No active session. Create a session first");
+                    return;
                 }
+                addPlayerToSession(playerId, username, avatarId, promise);
             })
             .onFailure(error -> {
                 logger.error("Failed to get player profile: {}", error.getMessage());
@@ -123,11 +149,15 @@ public class GameStateManager {
 
                     logger.info("Player {} (ID: {}) joined session {}", username, playerId, currentLobbyId);
 
-                    // Notify other players via EventBus
+                    // Notify via EventBus and MQTT lobby session update
+                    JsonObject update = getSessionInfo();
+                    update.put("lastEvent", "player_joined").put("joinedPlayerId", playerId);
                     eventBus.publish("session.player.joined", new JsonObject()
                         .put("playerId", playerId)
                         .put("username", username)
                         .put("avatarId", avatarId));
+                    // Publish MQTT lobby update
+                    publishLobbyUpdate(update);
 
                     promise.complete(getSessionInfo());
                 } else {
@@ -164,6 +194,10 @@ public class GameStateManager {
             .put("playerId", playerId)
             .put("username", username)
             .put("isReady", isReady));
+        // Publish MQTT lobby update
+        JsonObject update = getSessionInfo();
+        update.put("lastEvent", "player_ready").put("playerId", playerId).put("isReady", isReady);
+        publishLobbyUpdate(update);
 
         // Check if game can start
         if (isReady && canStartGame()) {
@@ -194,6 +228,11 @@ public class GameStateManager {
                 eventBus.publish("session.player.left", new JsonObject()
                     .put("playerId", playerId)
                     .put("username", removed.username));
+
+                // Publish MQTT lobby update
+                JsonObject update = getSessionInfo();
+                update.put("lastEvent", "player_left").put("playerId", playerId);
+                publishLobbyUpdate(update);
 
                 // Cancel countdown if not enough players
                 if (playerStates.size() < MIN_PLAYERS && countdownTask != null) {
@@ -273,6 +312,7 @@ public class GameStateManager {
         eventBus.publish("session.countdown.started", new JsonObject()
             .put("sessionId", currentLobbyId)
             .put("playerCount", playerStates.size()));
+        publishLobbyUpdate(getSessionInfo().put("lastEvent", "countdown_started"));
     }
 
     /**
@@ -287,6 +327,7 @@ public class GameStateManager {
             logger.info("Countdown cancelled - not enough players");
             eventBus.publish("session.countdown.cancelled", new JsonObject()
                 .put("sessionId", currentLobbyId));
+            publishLobbyUpdate(getSessionInfo().put("lastEvent", "countdown_cancelled"));
         }
     }
 
@@ -302,6 +343,7 @@ public class GameStateManager {
             .put("sessionId", currentLobbyId)
             .put("playerCount", playerStates.size())
             .put("redirectUrl", "http://localhost:81"));
+        publishLobbyUpdate(getSessionInfo().put("lastEvent", "game_started"));
     }
 
     /**
@@ -320,6 +362,7 @@ public class GameStateManager {
 
         logger.info("Session reset");
         eventBus.publish("session.reset", "Session reset");
+        publishLobbyUpdate(getSessionInfo().put("lastEvent", "session_reset"));
     }
 
     // ==================== GETTERS ====================
@@ -344,5 +387,15 @@ public class GameStateManager {
 
     private Future<Integer> createNewLobby() {
         return DatabaseClient.createLobby("Simon Multiplayer Session", MAX_PLAYERS);
+    }
+
+    // Publish current session state to MQTT lobby update topic
+    private void publishLobbyUpdate(JsonObject session) {
+        try {
+            // Use MqttService via MqttController obtained from MqttVerticle through EventBus isn't trivial here.
+            // Simpler approach: emit EventBus and let MqttController mirror if needed; but we can also directly access via a static singleton if present.
+            // Here we broadcast over EventBus; MqttController can listen and publish.
+            eventBus.publish("lobby.session.update", session);
+        } catch (Exception ignored) {}
     }
 }

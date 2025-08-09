@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🕹️ SIMON ARCADE - MEMORY ARENA</title>
+    <link rel="stylesheet" href="lobby.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    <script src="/controller/env.js"></script>
+</head>
+<body>
+    <!-- Effets de fond gaming -->
+    <div class="gaming-background">
+        <div class="pixel-particles">
+            <div class="particle"></div>
+            <div class="particle"></div>
+            <div class="particle"></div>
+            <div class="particle"></div>
+            <div class="particle"></div>
+            <div class="particle"></div>
+        </div>
+        <div class="grid-overlay"></div>
+    </div>
+
+    <!-- Header du lobby -->
+    <div class="lobby-header">
+        <div class="lobby-title">
+            <div class="arcade-sign">🕹️ SIMON</div>
+            <h1>ARCADE</h1>
+        </div>
+        
+        <div class="server-status">
+            <div class="status-indicator">
+                <div class="status-dot"></div>
+                <span>Server Online</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Conteneur principal -->
+    <div class="lobby-container">
+        
+        <!-- Section des statuts -->
+        <div class="stats-panel">
+            <h3 class="panel-title">📊 STATUS</h3>
+            
+            <div class="status-grid">
+                <div class="stat-block">
+                    <div class="stat-icon red-block">👥</div>
+                    <div class="stat-info">
+                        <div class="stat-label">Aktive Spieler</div>
+                        <div class="stat-value" id="activePlayers">0</div>
+                    </div>
+                </div>
+                
+                <div class="stat-block">
+                    <div class="stat-icon green-block">⚡</div>
+                    <div class="stat-info">
+                        <div class="stat-label">Bereit</div>
+                        <div class="stat-value" id="readyCount">0</div>
+                    </div>
+                </div>
+                
+                <div class="stat-block">
+                    <div class="stat-icon blue-block">🏆</div>
+                    <div class="stat-info">
+                        <div class="stat-label">Aktuelle Runde</div>
+                        <div class="stat-value" id="currentRound">0</div>
+                    </div>
+                </div>
+                
+                <div class="stat-block">
+                    <div class="stat-icon yellow-block">⏱️</div>
+                    <div class="stat-info">
+                        <div class="stat-label">Status</div>
+                        <div class="stat-value waiting-status" id="gameStatus">WARTEN</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Section principale - Arena -->
+        <div class="arcade-room">
+            <div class="room-header">
+                <h2 class="room-title">🎮 MEMORY ARENA</h2>
+                <p class="room-subtitle">Bereite dich auf die ultimative Gedächtnisschlacht vor</p>
+            </div>
+
+            <!-- Grille des joueurs -->
+            <div class="players-grid" id="playersGrid"></div>
+
+            <!-- Boutons d'action principaux -->
+            <div class="action-buttons">
+                <button class="action-btn create-session-btn" id="createSessionBtn">
+                    🎯 Session Erstellen
+                </button>
+                <button class="action-btn highscore-btn" id="highscoreBtn">
+                    🏆 High Score
+                </button>
+            </div>
+        </div>
+
+        <!-- Section latérale - Messages -->
+        <div class="lobby-controls">
+            <!-- Messages système -->
+            <div class="control-panel">
+                <h3 class="panel-title">📢 Messages</h3>
+                <div class="message-area" id="messageArea">
+                    <div class="system-message">
+                        <span class="message-time">[--:--]</span>
+                        <span class="message-text">Simon Arcade gestartet</span>
+                    </div>
+                    <div class="system-message">
+                        <span class="message-time">[--:--]</span>
+                        <span class="message-text">Warten auf Session...</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    (function(){
+      try {
+        const host = window.__ENV__?.MQTT_BROKER_URL || 'iti-mqtt.mni.thm.de';
+        const port = parseInt(window.__ENV__?.MQTT_BROKER_PORT || '9001', 10);
+        const user = window.__ENV__?.MQTT_USERNAME || 'group-53';
+        const pass = window.__ENV__?.MQTT_PASSWORD || '';
+        const prefix = window.__ENV__?.MQTT_MESSAGE_PREFIX || 'group-53/';
+        const wsUrl = `ws://${host}:${port}`;
+        const client = mqtt.connect(wsUrl, {
+          username: user,
+          password: pass,
+          clientId: `simon-lobby-${Date.now()}`,
+          clean: true,
+          reconnectPeriod: 4000,
+        });
+        client.on('connect', function(){
+          console.log('[LOBBY] MQTT connected');
+          client.subscribe(prefix + 'lobby/session/update', { qos: 1 }, function(err){
+            if (err) console.error('[LOBBY] Subscribe error', err);
+          });
+        });
+        client.on('message', function(topic, payload){
+          try {
+            const msg = JSON.parse(payload.toString());
+            if (topic.includes('lobby/session/update')) {
+              window.__lastSessionUpdate = msg;
+              if (window.handleLobbySessionUpdate) {
+                window.handleLobbySessionUpdate(msg);
+              }
+            }
+          } catch (e) {
+            console.error('[LOBBY] Parse error', e);
+          }
+        });
+        client.on('error', (e)=>console.error('[LOBBY] MQTT error', e));
+      } catch (e) {
+        console.error('[LOBBY] MQTT init error', e);
+      }
+    })();
+    </script>
+    <script src="lobby.js"></script>
+</body>
+</html>

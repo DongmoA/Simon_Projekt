@@ -9,10 +9,12 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import io.vertx.core.Vertx;
+import com.example.game.GameStateManager;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.eventbus.EventBus;
 import io.vertx.core.json.JsonObject;
 import io.vertx.mqtt.MqttClient;
+import com.example.player.PlayerService;
 
 /**
  * Main MQTT Controller for Simon Game - Cleaned Version
@@ -24,6 +26,7 @@ public class MqttController {
     private final MqttService mqttService;
     private final MqttClient mqttClient;
     private final EventBus eventBus;
+    private final Vertx vertx;
     final String mqttMessagePrefix = System.getenv("MQTT_MESSAGE_PREFIX") != null ? System.getenv("MQTT_MESSAGE_PREFIX") : "group-53/";
 
     // Connection tracking for players
@@ -34,6 +37,7 @@ public class MqttController {
         this.mqttClient = mqttClient;
         this.mqttService = new MqttService(mqttClient);
         this.eventBus = vertx.eventBus();
+        this.vertx = vertx;
         
         // Setup connection monitoring - SIMPLIFIED (every 3 minutes instead of 30s)
         setupHeartbeatMonitoring(vertx);
@@ -126,6 +130,16 @@ public class MqttController {
             );
         });
 
+        // Mirror lobby session updates to MQTT
+        eventBus.consumer("lobby.session.update", msg -> {
+            try {
+                JsonObject session = (JsonObject) msg.body();
+                mqttService.publishLobbySessionUpdate(session);
+            } catch (Exception e) {
+                logger.error("[LOBBY] Failed to mirror session update: {}", e.getMessage());
+            }
+        });
+
         eventBus.consumer("simon.player.feedback", msg -> {
             JsonObject data = (JsonObject) msg.body();
             mqttService.publishPlayerFeedback(
@@ -182,7 +196,7 @@ public class MqttController {
         mqttClient.publishHandler(message -> {
             Buffer payload = message.payload();
             String topic = message.topicName();
-            logger.info("Message received via Mqtt. Topic: {}, Payload: {}", topic, payload);
+            logger.info("[MQTT] Incoming message. Topic: {}, Payload: {}", topic, payload);
 
             // Original handlers
             if (topic.equals(mqttMessagePrefix + "demo/hello_world")) {
@@ -190,8 +204,45 @@ public class MqttController {
             } else if (topic.equals(mqttMessagePrefix + "output")) {
                 logger.info("Output message received: {}", payload.toString());
             } 
+            // ========== AUTH HANDLERS ==========
+            else if (topic.equals(MqttTopics.AUTH_LOGIN_REQUEST)) {
+                try {
+                    JsonObject data = payload.toJsonObject();
+                    handleAuthLoginRequest(data);
+                } catch (Exception e) {
+                    logger.error("[AUTH] Failed to parse login request: {}", e.getMessage());
+                }
+            } else if (topic.equals(MqttTopics.AUTH_REGISTER_REQUEST)) {
+                try {
+                    JsonObject data = payload.toJsonObject();
+                    handleAuthRegisterRequest(data);
+                } catch (Exception e) {
+                    logger.error("[AUTH] Failed to parse register request: {}", e.getMessage());
+                }
+            }
             // ========== SIMON GAME HANDLERS ==========
-            else {
+            else if (topic.equals(MqttTopics.LOBBY_SESSION_JOIN)) {
+                try {
+                    JsonObject data = payload.toJsonObject();
+                    handleLobbyJoinRequest(data);
+                } catch (Exception e) {
+                    logger.error("[LOBBY] Failed to parse join request: {}", e.getMessage());
+                }
+            } else if (topic.equals(MqttTopics.LOBBY_SESSION_READY)) {
+                try {
+                    JsonObject data = payload.toJsonObject();
+                    handleLobbyReadyRequest(data);
+                } catch (Exception e) {
+                    logger.error("[LOBBY] Failed to parse ready request: {}", e.getMessage());
+                }
+            } else if (topic.equals(MqttTopics.LOBBY_SESSION_RESET)) {
+                try {
+                    JsonObject data = payload.toJsonObject();
+                    handleLobbyResetRequest(data);
+                } catch (Exception e) {
+                    logger.error("[LOBBY] Failed to parse reset request: {}", e.getMessage());
+                }
+            } else {
                 try {
                     JsonObject data = payload.toJsonObject();
                     handleSimonGameMessage(topic, data);
@@ -218,6 +269,14 @@ public class MqttController {
         // Player input topics - QoS 1 for reliable input processing
         subscriptions.put(MqttTopics.PLAYER_BASE + "+/input", 1);
         subscriptions.put(MqttTopics.PLAYER_BASE + "+/status", 1);
+        // Lobby/session topics
+        subscriptions.put(MqttTopics.LOBBY_SESSION_JOIN, 1);
+        subscriptions.put(MqttTopics.LOBBY_SESSION_READY, 1);
+        subscriptions.put(MqttTopics.LOBBY_SESSION_RESET, 1);
+
+        // Auth topics
+        subscriptions.put(MqttTopics.AUTH_LOGIN_REQUEST, 1);
+        subscriptions.put(MqttTopics.AUTH_REGISTER_REQUEST, 1);
 
         mqttClient.subscribe(subscriptions);
         
@@ -247,6 +306,176 @@ public class MqttController {
         } else {
             logger.debug("🤷 Unhandled Simon topic: {}", topic);
         }
+    }
+
+    // ========== AUTH MESSAGE HANDLERS ==========
+
+    private void handleAuthLoginRequest(JsonObject data) {
+        String requestId = data.getString("requestId", "");
+        String username = data.getString("username");
+        String password = data.getString("password");
+
+        logger.info("[AUTH] Login request received for user: {}", username);
+
+        if (username == null || password == null) {
+            JsonObject resp = new JsonObject()
+                .put("success", false)
+                .put("message", "Missing username or password")
+                .put("requestId", requestId);
+            mqttService.publishAuthLoginResponse(resp);
+            return;
+        }
+
+        // Delegate to service via EventBus (HTTP layer not needed here)
+        PlayerService.getInstance().authenticateUser(username, password)
+            .onSuccess(playerData -> {
+                if (playerData != null) {
+                    JsonObject resp = new JsonObject()
+                        .put("success", true)
+                        .put("userData", new JsonObject()
+                            .put("playerId", playerData.getInteger("playerId"))
+                            .put("username", playerData.getString("username", username))
+                            .put("avatar", playerData.getInteger("avatarId", 1)))
+                        .put("requestId", requestId);
+                    mqttService.publishAuthLoginResponse(resp);
+                } else {
+                    JsonObject resp = new JsonObject()
+                        .put("success", false)
+                        .put("message", "Invalid username or password")
+                        .put("requestId", requestId);
+                    mqttService.publishAuthLoginResponse(resp);
+                }
+            })
+            .onFailure(err -> {
+                JsonObject resp = new JsonObject()
+                    .put("success", false)
+                    .put("message", "Login failed: " + err.getMessage())
+                    .put("requestId", requestId);
+                mqttService.publishAuthLoginResponse(resp);
+            });
+    }
+
+    // ========== LOBBY MESSAGE HANDLERS ==========
+
+    private void handleLobbyJoinRequest(JsonObject data) {
+        String requestId = data.getString("requestId", "");
+        Integer playerId = data.getInteger("playerId");
+
+        if (playerId == null || playerId <= 0) {
+            JsonObject resp = new JsonObject()
+                .put("success", false)
+                .put("message", "Invalid or missing playerId")
+                .put("requestId", requestId);
+            mqttService.publishLobbyJoinResponse(resp);
+            return;
+        }
+
+        logger.info("[LOBBY] Join request for playerId: {}", playerId);
+
+        // Delegate to HTTP service's state manager via direct call
+        GameStateManager gsm = GameStateManager.getInstance(vertx);
+        gsm.joinSession(playerId)
+            .onSuccess(sessionInfo -> {
+                JsonObject resp = new JsonObject()
+                    .put("success", true)
+                    .put("session", sessionInfo)
+                    .put("requestId", requestId);
+                mqttService.publishLobbyJoinResponse(resp);
+            })
+            .onFailure(err -> {
+                JsonObject resp = new JsonObject()
+                    .put("success", false)
+                    .put("message", err.getMessage())
+                    .put("requestId", requestId);
+                mqttService.publishLobbyJoinResponse(resp);
+            });
+    }
+
+    private void handleLobbyReadyRequest(JsonObject data) {
+        String requestId = data.getString("requestId", "");
+        Integer playerId = data.getInteger("playerId");
+        Boolean isReady = data.getBoolean("isReady", false);
+
+        if (playerId == null || playerId <= 0) {
+            JsonObject resp = new JsonObject()
+                .put("success", false)
+                .put("message", "Invalid or missing playerId")
+                .put("requestId", requestId);
+            mqttService.publishLobbyReadyResponse(resp);
+            return;
+        }
+
+        logger.info("[LOBBY] Ready request for playerId: {} -> {}", playerId, isReady);
+
+        GameStateManager gsm = GameStateManager.getInstance(vertx);
+        gsm.updatePlayerStatus(playerId, isReady)
+            .onSuccess(sessionInfo -> {
+                JsonObject resp = new JsonObject()
+                    .put("success", true)
+                    .put("session", sessionInfo)
+                    .put("requestId", requestId);
+                mqttService.publishLobbyReadyResponse(resp);
+            })
+            .onFailure(err -> {
+                JsonObject resp = new JsonObject()
+                    .put("success", false)
+                    .put("message", err.getMessage())
+                    .put("requestId", requestId);
+                mqttService.publishLobbyReadyResponse(resp);
+            });
+    }
+
+    private void handleLobbyResetRequest(JsonObject data) {
+        String requestId = data.getString("requestId", "");
+        logger.info("[LOBBY] Reset request received");
+        GameStateManager gsm = GameStateManager.getInstance(vertx);
+        gsm.resetSession();
+        JsonObject resp = new JsonObject()
+            .put("success", true)
+            .put("session", gsm.getSessionInfo())
+            .put("requestId", requestId);
+        mqttService.publishLobbyResetResponse(resp);
+    }
+
+    private void handleAuthRegisterRequest(JsonObject data) {
+        String requestId = data.getString("requestId", "");
+        String username = data.getString("username");
+        String password = data.getString("password");
+
+        logger.info("[AUTH] Register request received for user: {}", username);
+
+        if (username == null || password == null) {
+            JsonObject resp = new JsonObject()
+                .put("success", false)
+                .put("message", "Missing username or password")
+                .put("requestId", requestId);
+            mqttService.publishAuthRegisterResponse(resp);
+            return;
+        }
+
+        PlayerService.getInstance().registerUser(username, password)
+            .onSuccess(ok -> {
+                if (ok) {
+                    JsonObject resp = new JsonObject()
+                        .put("success", true)
+                        .put("userData", new JsonObject().put("username", username))
+                        .put("requestId", requestId);
+                    mqttService.publishAuthRegisterResponse(resp);
+                } else {
+                    JsonObject resp = new JsonObject()
+                        .put("success", false)
+                        .put("message", "Username already exists")
+                        .put("requestId", requestId);
+                    mqttService.publishAuthRegisterResponse(resp);
+                }
+            })
+            .onFailure(err -> {
+                JsonObject resp = new JsonObject()
+                    .put("success", false)
+                    .put("message", "Registration failed: " + err.getMessage())
+                    .put("requestId", requestId);
+                mqttService.publishAuthRegisterResponse(resp);
+            });
     }
 
     // ========== CONTROL MESSAGE HANDLERS ==========

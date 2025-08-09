@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Simon Arena Controller</title>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;800&family=Press+Start+2P&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="controller.css">
+</head>
+<body class="loaded">
+  <!-- Grille de pixels en arrière-plan -->
+  <div class="pixel-grid"></div>
+
+  <!-- Conteneur de particules -->
+  <div class="particles-container">
+    <div class="particle red" style="left: 10%; animation-delay: 0s;"></div>
+    <div class="particle green" style="left: 20%; animation-delay: 1s;"></div>
+    <div class="particle blue" style="left: 30%; animation-delay: 2s;"></div>
+    <div class="particle yellow" style="left: 40%; animation-delay: 3s;"></div>
+    <div class="particle red" style="left: 50%; animation-delay: 4s;"></div>
+    <div class="particle green" style="left: 60%; animation-delay: 0.5s;"></div>
+    <div class="particle blue" style="left: 70%; animation-delay: 1.5s;"></div>
+    <div class="particle yellow" style="left: 80%; animation-delay: 2.5s;"></div>
+    <div class="particle red" style="left: 90%; animation-delay: 3.5s;"></div>
+  </div>
+
+  <!-- Header du jeu -->
+  <div class="game-header">
+    <div class="game-title">Simon Arena</div>
+    <div class="game-stats">
+      <div class="stat-item">
+        <span class="stat-label">Score</span>
+        <span class="stat-value score" id="gameScore">0</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-label">Zeit</span>
+        <span class="stat-value time" id="gameTime">00:00</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-label">Runde</span>
+        <span class="stat-value players" id="roundCount">1</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-label">Sequenz</span>
+        <span class="stat-value" id="moveCount">1</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Spieler Avatar und Login Bereich -->
+  <div class="player-avatar-section">
+    <div class="avatar-container" id="avatarContainer">
+      <div class="avatar-placeholder" id="avatarPlaceholder">
+        <div class="avatar-icon">👤</div>
+        <div class="login-prompt">Klicken zum Anmelden</div>
+      </div>
+      <div class="player-card" id="playerCard" style="display: none;">
+        <div class="avatar-image" id="avatarImage">
+          <div class="minecraft-avatar">S</div>
+        </div>
+        <div class="player-details">
+          <div class="player-name" id="loggedPlayerName">Nicht angemeldet</div>
+          <div class="player-level">Level: <span id="playerLevel">-</span></div>
+          <div class="connection-badge" id="connectionBadge">Offline</div>
+        </div>
+        <div class="logout-btn" id="logoutBtn">⚡</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bannière de connexion réseau -->
+  <div class="network-banner">
+    <div class="network-info">THM VPN Verbindung</div>
+    <div class="network-status disconnected" id="networkStatus">MQTT Getrennt</div>
+  </div>
+
+  <!-- Zone de jeu principale -->
+  <div class="game-container">
+    <!-- Simon Board -->
+    <div class="simon-board">
+      <!-- Quart rouge (en haut à gauche) -->
+      <div class="simon-quarter red-quarter" data-color="red" id="redQuarter">
+        <div class="quarter-inner">
+          <div class="quarter-key">Q</div>
+        </div>
+      </div>
+
+      <!-- Quart vert (en haut à droite) -->
+      <div class="simon-quarter green-quarter" data-color="green" id="greenQuarter">
+        <div class="quarter-inner">
+          <div class="quarter-key">W</div>
+        </div>
+      </div>
+
+      <!-- Quart bleu (en bas à gauche) -->
+      <div class="simon-quarter blue-quarter" data-color="blue" id="blueQuarter">
+        <div class="quarter-inner">
+          <div class="quarter-key">A</div>
+        </div>
+      </div>
+
+      <!-- Quart jaune (en bas à droite) -->
+      <div class="simon-quarter yellow-quarter" data-color="yellow" id="yellowQuarter">
+        <div class="quarter-inner">
+          <div class="quarter-key">S</div>
+        </div>
+      </div>
+
+      <!-- Centre du Simon -->
+      <div class="simon-center">
+        <div class="center-info">
+          <div class="center-level">Level</div>
+          <div class="center-round" id="currentRound">1</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Messages de jeu -->
+    <div class="game-message" id="gameMessage">
+      <div class="message-title" id="messageTitle">Bereit?</div>
+      <div class="message-text" id="messageText">Drücke einen Knopf um zu beginnen</div>
+    </div>
+  </div>
+
+  <!-- Panneau de contrôle -->
+  <div class="control-panel">
+    <div class="session-controls">
+      <button class="control-button primary" id="joinSessionBtn">Session Beitreten</button>
+      <button class="control-button" id="readyBtn">Bereit</button>
+      <button class="control-button danger" id="resetBtn">Reset</button>
+    </div>
+    <div class="player-info">
+      <div class="player-name" id="playerName">Gast</div>
+      <div class="player-status waiting" id="playerStatus">Nicht angemeldet</div>
+    </div>
+  </div>
+
+  <!-- Login Modal -->
+  <div class="login-modal" id="loginModal">
+    <div class="login-form">
+      <div class="login-title">Spieler Anmeldung</div>
+      <div class="form-group">
+        <label class="form-label">Benutzername:</label>
+        <input type="text" class="form-input" id="usernameInput" placeholder="Dein Spielername">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Passwort:</label>
+        <input type="password" class="form-input" id="passwordInput" placeholder="Dein Passwort">
+      </div>
+      <div class="form-buttons">
+        <button class="form-button" id="cancelLoginBtn">Abbrechen</button>
+        <button class="form-button primary" id="loginSubmitBtn">Anmelden</button>
+      </div>
+      <div class="form-feedback" id="loginFeedback" style="display:none;margin-top:10px;padding:8px;border-radius:6px;font-size:0.9rem;"></div>
+      <div class="register-link">
+        Noch kein Account? <a id="registerLink">Registrieren</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Register Modal -->
+  <div class="register-modal" id="registerModal">
+    <div class="register-form">
+      <div class="register-title">Neuen Account erstellen</div>
+      <div class="form-group">
+        <label class="form-label">Benutzername:</label>
+        <input type="text" class="form-input" id="registerUsernameInput" placeholder="Wähle einen Spielernamen">
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Passwort:</label>
+        <input type="password" class="form-input" id="registerPasswordInput" placeholder="Dein Passwort">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Passwort bestätigen:</label>
+        <input type="password" class="form-input" id="registerPasswordConfirmInput" placeholder="Passwort wiederholen">
+      </div>
+      <div class="form-buttons">
+        <button class="form-button" id="cancelRegisterBtn">Abbrechen</button>
+        <button class="form-button primary" id="registerSubmitBtn">Registrieren</button>
+      </div>
+      <div class="form-feedback" id="registerFeedback" style="display:none;margin-top:10px;padding:8px;border-radius:6px;font-size:0.9rem;"></div>
+      <div class="login-link">
+        Bereits ein Account? <a id="backToLoginLink">Anmelden</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <script src="mqtt-config.js"></script>
+  <script src="mqtt-service.js"></script>
+  <script src="controller.js"></script>
+</body>
+</html>

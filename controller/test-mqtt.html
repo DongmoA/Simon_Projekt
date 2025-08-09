@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MQTT Test - THM Connection</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #1a1a1a;
+            color: #ffffff;
+        }
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 5px;
+            font-weight: bold;
+        }
+        .connected { background: #4CAF50; }
+        .disconnected { background: #f44336; }
+        .connecting { background: #ff9800; }
+        button {
+            padding: 10px 20px;
+            margin: 5px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            background: #2196F3;
+            color: white;
+        }
+        button:hover { background: #1976D2; }
+        .log {
+            background: #000;
+            padding: 10px;
+            border-radius: 5px;
+            max-height: 300px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+    <h1>🔌 Test de Connexion MQTT THM</h1>
+    
+    <div class="status disconnected" id="connectionStatus">
+        Déconnecté
+    </div>
+    
+    <div>
+        <button onclick="connectMqtt()">Connecter MQTT</button>
+        <button onclick="disconnectMqtt()">Déconnecter MQTT</button>
+        <button onclick="testPublish()">Tester Publication</button>
+        <button onclick="clearLog()">Effacer Log</button>
+    </div>
+    
+    <h3>📊 Log des événements :</h3>
+    <div class="log" id="log"></div>
+    
+    <!-- Scripts MQTT -->
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    <script src="mqtt-config.js"></script>
+    <script src="mqtt-service.js"></script>
+    
+    <script>
+        function log(message) {
+            const logDiv = document.getElementById('log');
+            const timestamp = new Date().toLocaleTimeString();
+            logDiv.innerHTML += `[${timestamp}] ${message}<br>`;
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+        
+        function updateStatus(connected) {
+            const statusDiv = document.getElementById('connectionStatus');
+            if (connected) {
+                statusDiv.className = 'status connected';
+                statusDiv.textContent = '✅ Connecté au broker THM';
+            } else {
+                statusDiv.className = 'status disconnected';
+                statusDiv.textContent = '❌ Déconnecté du broker THM';
+            }
+        }
+        
+        function connectMqtt() {
+            log('🔄 Tentative de connexion MQTT...');
+            updateStatus('connecting');
+            
+            window.mqttService.connect()
+                .then(() => {
+                    log('✅ Connexion MQTT réussie !');
+                    updateStatus(true);
+                })
+                .catch((error) => {
+                    log(`❌ Erreur de connexion MQTT: ${error.message}`);
+                    updateStatus(false);
+                });
+        }
+        
+        function disconnectMqtt() {
+            log('🔌 Déconnexion MQTT...');
+            window.mqttService.disconnect();
+            updateStatus(false);
+        }
+        
+        function testPublish() {
+            if (window.mqttService.getConnectionStatus()) {
+                const testMessage = {
+                    test: true,
+                    timestamp: new Date().toISOString(),
+                    message: 'Test de publication MQTT'
+                };
+                
+                const success = window.mqttService.publish('GAME_STATUS', testMessage);
+                if (success) {
+                    log('📤 Message de test publié avec succès');
+                } else {
+                    log('❌ Échec de la publication du message de test');
+                }
+            } else {
+                log('⚠️ MQTT non connecté, impossible de publier');
+            }
+        }
+        
+        function clearLog() {
+            document.getElementById('log').innerHTML = '';
+        }
+        
+        // Configuration des callbacks MQTT
+        window.mqttService.onConnectionStatusChange((connected) => {
+            updateStatus(connected);
+            log(`📡 Statut MQTT changé: ${connected ? 'Connecté' : 'Déconnecté'}`);
+        });
+        
+        window.mqttService.onMessage((topic, message) => {
+            log(`📨 Message reçu sur ${topic}: ${message}`);
+        });
+        
+        // Initialisation
+        log('🚀 Test MQTT initialisé');
+        log(`🌐 Broker: ${window.MQTT_CONFIG.BROKER_URL}:${window.MQTT_CONFIG.BROKER_PORT}`);
+        log(`👤 Utilisateur: ${window.MQTT_CONFIG.USERNAME}`);
+    </script>
+</body>
+</html>

@@ -16,6 +16,13 @@ public class MqttTopics {
     public static final String GAME_RESULTS_ROUND = BASE_PREFIX + "game/results/round";
     public static final String GAME_RESULTS_FINAL = BASE_PREFIX + "game/results/final";
     public static final String GAME_PLAYERS_LIST = BASE_PREFIX + "game/players/list";
+
+    // ========== AUTH TOPICS ==========
+    public static final String AUTH_LOGIN_REQUEST = BASE_PREFIX + "auth/login/request";
+    public static final String AUTH_LOGIN_RESPONSE = BASE_PREFIX + "auth/login/response";
+    public static final String AUTH_REGISTER_REQUEST = BASE_PREFIX + "auth/register/request";
+    public static final String AUTH_REGISTER_RESPONSE = BASE_PREFIX + "auth/register/response";
+    public static final String AUTH_LOGOUT = BASE_PREFIX + "auth/logout";
     
     // ========== CONTROL TOPICS ==========
     public static final String CONTROL_GAME_START = BASE_PREFIX + "control/game/start";
@@ -35,6 +42,15 @@ public class MqttTopics {
     // ========== ERROR TOPICS ==========
     public static final String ERROR_GAME = BASE_PREFIX + "error/game";
     public static final String ERROR_PLAYER = BASE_PREFIX + "error/player/";
+
+    // ========== LOBBY SESSION TOPICS ==========
+    public static final String LOBBY_SESSION_JOIN = BASE_PREFIX + "lobby/session/join";
+    public static final String LOBBY_SESSION_JOIN_RESPONSE = BASE_PREFIX + "lobby/session/join/response";
+    public static final String LOBBY_SESSION_READY = BASE_PREFIX + "lobby/session/ready";
+    public static final String LOBBY_SESSION_READY_RESPONSE = BASE_PREFIX + "lobby/session/ready/response";
+    public static final String LOBBY_SESSION_RESET = BASE_PREFIX + "lobby/session/reset";
+    public static final String LOBBY_SESSION_RESET_RESPONSE = BASE_PREFIX + "lobby/session/reset/response";
+    public static final String LOBBY_SESSION_UPDATE = BASE_PREFIX + "lobby/session/update";
     
     // ========== HELPER METHODS FOR DYNAMIC TOPICS ==========
     

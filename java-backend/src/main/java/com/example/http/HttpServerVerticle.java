@@ -127,6 +127,7 @@ public class HttpServerVerticle extends AbstractVerticle {
         router.get("/api/avatars").handler(playerController::handleListAvatars);
 
         // Game session routes
+        router.post("/api/session/create").handler(this::handleCreateSession);
         router.post("/api/session/join").handler(this::handleJoinSession);
         router.put("/api/session/ready").handler(this::handlePlayerReady);
         router.post("/api/session/leave").handler(this::handleLeaveSession);
@@ -159,6 +160,39 @@ public class HttpServerVerticle extends AbstractVerticle {
     // ==================== SESSION HANDLERS ====================
 
     /**
+     * Handle creating a new session without adding a player
+     * POST /api/session/create
+     */
+    private void handleCreateSession(io.vertx.ext.web.RoutingContext ctx) {
+        logger.info("Creating new multiplayer session");
+
+        gameStateManager.createSessionOnly()
+            .onSuccess(sessionInfo -> {
+                ctx.response()
+                   .setStatusCode(201)
+                   .putHeader("Content-Type", "application/json")
+                   .putHeader("Access-Control-Allow-Origin", "*")
+                   .end(new JsonObject()
+                       .put("success", true)
+                       .put("session", sessionInfo)
+                       .encode());
+
+                logger.info("Session created successfully");
+            })
+            .onFailure(error -> {
+                logger.error("Failed to create session: {}", error.getMessage());
+                ctx.response()
+                   .setStatusCode(400)
+                   .putHeader("Content-Type", "application/json")
+                   .putHeader("Access-Control-Allow-Origin", "*")
+                   .end(new JsonObject()
+                       .put("success", false)
+                       .put("error", error.getMessage())
+                       .encode());
+            });
+    }
+
+    /**
      * Handle player joining multiplayer session
      * POST /api/session/join
      */
@@ -177,7 +211,7 @@ public class HttpServerVerticle extends AbstractVerticle {
         int playerId = body.getInteger("playerId");
         logger.info("Player {} joining multiplayer session", playerId);
 
-        gameStateManager.createOrJoinSession(playerId)
+        gameStateManager.joinSession(playerId)
             .onSuccess(sessionInfo -> {
                 ctx.response()
                    .setStatusCode(200)

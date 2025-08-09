@@ -87,7 +87,7 @@ services:
     image: nginx:latest
     volumes:
       - ./nginx-frontend/conf.d:/etc/nginx/conf.d     # Stelle sicher, dass die Konfigurationsdatei vorhanden ist
-      - ./frontend:/usr/share/nginx/html              # Frontend-Verzeichnis als Volume
+      - ./lobby:/usr/share/nginx/html              # Frontend-Verzeichnis als Volume
     ports:
       - "80:80"    # HTTP
       - "443:443"  # HTTPS (konfiguriere SSL entsprechend)
@@ -106,7 +106,7 @@ services:
     image: nginx:latest
     volumes:
       - ./nginx-web-controller/conf.d:/etc/nginx/conf.d     # Stelle sicher, dass die Konfigurationsdatei vorhanden ist
-      - ./web-controller:/usr/share/nginx/html              # Web-Controller-Verzeichnis als Volume
+      - ./controller:/usr/share/nginx/html              # Web-Controller-Verzeichnis als Volume
       - ./nginx-web-controller/entrypoint.sh:/docker-entrypoint.d/entrypoint.sh
 
     ports:
