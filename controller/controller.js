@@ -1,9 +1,9 @@
 // Variables globales
 let gameState = 'waiting';
-let currentRound = 1;
+let currentRound = 0;  // ✅ Commence à 0, sera mis à 1 à la première séquence
 let gameScore = 0;
 let gameTime = 0;
-let moveCount = 1;
+let moveCount = 0;     // ✅ Commence à 0, sera incrémenté à chaque clic
 let isReady = false;
 let isLoggedIn = false;
 let currentPlayer = null;
@@ -12,6 +12,33 @@ let currentAvatarId = null; // Pour l'avatar actuellement affiché
 let isInSession = false; // Nouvelle variable pour tracker l'état de session
 let sessionId = null; // ID de la session actuelle
 let pendingRequests = new Map(); // Pour tracker les requêtes en cours
+
+// ========== VARIABLES POUR LES SÉQUENCES SIMON ==========
+let currentGameSequence = []; // Séquence actuelle reçue du backend
+let playerSequenceIndex = 0;  // Position du joueur dans la séquence
+let isSequenceDisplaying = false; // Indique si une séquence est en cours d'affichage
+let isInputPhase = false;     // Indique si c'est la phase de saisie du joueur
+let sequenceDisplaySpeed = 1000; // Vitesse d'affichage des séquences (ms)
+
+// ========== GESTION DES TIMEOUTS ==========
+let inputTimeoutId = null;    // ID du timeout pour la saisie
+let inputTimeoutDuration = 11000; // 11 secondes (1 seconde avant le backend)
+let inputStartTime = null;    // Temps de début de la phase de saisie
+
+// ========== CONFIGURATION AUDIO SIMON ==========
+const SIMON_AUDIO_CONFIG = {
+    // Fréquences audio pour chaque couleur (en Hz)
+    frequencies: {
+        red: 220,    // La grave
+        green: 277,  // Do# 
+        blue: 330,   // Mi
+        yellow: 415  // Sol#
+    },
+    // Durée des sons (en ms)
+    toneDuration: 400,
+    // Volume (0.0 à 1.0)
+    volume: 0.3
+};
 
 // Generate unique controller ID for this browser session
 window.controllerId = 'controller_' + Math.random().toString(36).substring(2, 15) + '_' + Date.now().toString(36);
@@ -112,6 +139,346 @@ function animateQuarter(color) {
       quarter.classList.remove('active');
     }, 300);
   }
+}
+
+// ========== SYSTÈME AUDIO SIMON ==========
+
+/**
+ * Joue un son pour une couleur donnée
+ * @param {string} color - La couleur ('red', 'green', 'blue', 'yellow')
+ * @param {number} duration - Durée du son en ms (optionnel)
+ */
+function playColorSound(color, duration = null) {
+    try {
+        const frequency = SIMON_AUDIO_CONFIG.frequencies[color];
+        if (!frequency) {
+            console.warn(`[AUDIO] Fréquence inconnue pour la couleur: ${color}`);
+            return;
+        }
+        
+        const actualDuration = duration || SIMON_AUDIO_CONFIG.toneDuration;
+        
+        // Créer le contexte audio
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        
+        // Créer l'oscillateur (générateur de son)
+        const oscillator = audioContext.createOscillator();
+        const gainNode = audioContext.createGain();
+        
+        // Configurer l'oscillateur
+        oscillator.type = 'sine'; // Onde sinusoïdale pour un son doux
+        oscillator.frequency.setValueAtTime(frequency, audioContext.currentTime);
+        
+        // Configurer le volume avec fade in/out pour éviter les clics
+        gainNode.gain.setValueAtTime(0, audioContext.currentTime);
+        gainNode.gain.linearRampToValueAtTime(SIMON_AUDIO_CONFIG.volume, audioContext.currentTime + 0.01);
+        gainNode.gain.linearRampToValueAtTime(SIMON_AUDIO_CONFIG.volume, audioContext.currentTime + actualDuration / 1000 - 0.01);
+        gainNode.gain.linearRampToValueAtTime(0, audioContext.currentTime + actualDuration / 1000);
+        
+        // Connecter les nœuds audio
+        oscillator.connect(gainNode);
+        gainNode.connect(audioContext.destination);
+        
+        // Jouer le son
+        oscillator.start(audioContext.currentTime);
+        oscillator.stop(audioContext.currentTime + actualDuration / 1000);
+        
+        // Nettoyer le contexte audio après utilisation
+        setTimeout(() => {
+            audioContext.close();
+        }, actualDuration + 100);
+        
+        console.log(`[AUDIO] Son joué pour ${color} (${frequency}Hz, ${actualDuration}ms)`);
+        
+    } catch (error) {
+        console.error('[AUDIO] Erreur lors de la lecture du son:', error);
+    }
+}
+
+/**
+ * Joue un son et anime visuellement une couleur
+ * @param {string} color - La couleur à jouer
+ * @param {number} duration - Durée de l'animation/son (optionnel)
+ */
+function playColorWithAnimation(color, duration = null) {
+    // Animation visuelle
+    animateQuarter(color);
+    
+    // Son audio
+    playColorSound(color, duration);
+    
+    console.log(`[SIMON] Couleur jouée: ${color}`);
+}
+
+// ========== GESTION DES SÉQUENCES SIMON ==========
+
+/**
+ * Affiche une séquence Simon avec effets visuels et sons
+ * @param {Array} sequence - Tableau des couleurs ['red', 'green', 'blue', 'yellow']
+ * @param {number} speed - Vitesse d'affichage en ms (optionnel)
+ */
+async function displaySimonSequence(sequence, speed = null) {
+    if (!Array.isArray(sequence) || sequence.length === 0) {
+        console.warn('[SIMON] Séquence invalide ou vide:', sequence);
+        return;
+    }
+    
+    const displaySpeed = speed || sequenceDisplaySpeed;
+    isSequenceDisplaying = true;
+    isInputPhase = false;
+    
+    console.log(`[SIMON] Affichage de la séquence:`, sequence);
+    
+    // ✅ Message adapté selon le mode (joueur actif vs spectateur)
+    if (gameState === 'spectator') {
+        showMessage('👁️ Spectateur Sequenz', `Runde ${currentRound} - ${sequence.length} Farben (Zuschauer)`, displaySpeed * sequence.length + 1000, 'info');
+    } else {
+        showMessage('👀 Merke dir die Sequenz!', `Runde ${currentRound} - ${sequence.length} Farben`, displaySpeed * sequence.length + 1000, 'info');
+    }
+    
+    // Désactiver les clics pendant l'affichage (sauf pour l'audio)
+    setQuartersInteractive(false);
+    
+    try {
+        // Petite pause avant de commencer
+        await sleep(500);
+        
+        // Afficher chaque couleur de la séquence
+        for (let i = 0; i < sequence.length; i++) {
+            const color = sequence[i];
+            
+            console.log(`[SIMON] Affichage couleur ${i + 1}/${sequence.length}: ${color}`);
+            
+            // Jouer la couleur (son + animation)
+            playColorWithAnimation(color, displaySpeed * 0.6); // Son un peu plus court que l'intervalle
+            
+            // Attendre avant la couleur suivante
+            await sleep(displaySpeed);
+        }
+        
+        // Pause après la séquence
+        await sleep(500);
+        
+        // ✅ Activer la phase de saisie seulement pour les joueurs actifs
+        if (gameState === 'playing') {
+            startInputPhase();
+        } else if (gameState === 'spectator') {
+            console.log('[SIMON] 👁️ Mode spectateur - pas de phase de saisie');
+            showMessage('👁️ Spectateur', 'Du schaust zu - andere Spieler sind dran', 3000, 'info');
+        }
+        
+    } catch (error) {
+        console.error('[SIMON] Erreur lors de l\'affichage de la séquence:', error);
+        showMessage('Erreur', 'Erreur lors de l\'affichage de la séquence', 3000, 'error');
+    } finally {
+        isSequenceDisplaying = false;
+    }
+}
+
+/**
+ * Démarre la phase de saisie du joueur
+ */
+function startInputPhase() {
+    isInputPhase = true;
+    playerSequenceIndex = 0;
+    
+    // Réactiver les clics
+    setQuartersInteractive(true);
+    
+    console.log('[SIMON] Phase de saisie démarrée');
+    showMessage('🎯 Deine Eingabe!', 'Wiederhole die Sequenz', 3000, 'success');
+    
+    // ✅ Démarrer le timeout pour la saisie
+    startInputTimeout();
+    
+    // Mettre à jour l'affichage
+    updateGameStats();
+}
+
+/**
+ * Change l'apparence des quartiers (mais garde toujours les clics actifs pour l'audio)
+ * @param {boolean} gameActive - True pour mode jeu actif, false pour mode attente
+ */
+function setQuartersInteractive(gameActive) {
+    const quarters = document.querySelectorAll('.simon-quarter');
+    quarters.forEach(quarter => {
+        if (gameActive) {
+            quarter.classList.remove('disabled');
+            quarter.style.opacity = '1';
+            quarter.style.cursor = 'pointer';
+        } else {
+            quarter.classList.add('disabled');
+            quarter.style.opacity = '0.8'; // Légèrement transparent mais toujours visible
+            quarter.style.cursor = 'pointer';
+        }
+        // ⚠️ IMPORTANT : Toujours garder les clics actifs pour l'audio
+        quarter.style.pointerEvents = 'auto';
+    });
+    
+    console.log(`[SIMON] Mode quartiers: ${gameActive ? 'jeu actif' : 'attente'} (audio toujours disponible)`);
+}
+
+/**
+ * Fonction utilitaire pour les pauses
+ * @param {number} ms - Durée en millisecondes
+ */
+function sleep(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+// ========== GESTION DES TIMEOUTS ==========
+
+/**
+ * Démarre le timeout pour la saisie du joueur
+ * @param {number} duration - Durée du timeout en ms (optionnel)
+ */
+function startInputTimeout(duration = null) {
+    // Nettoyer le timeout précédent s'il existe
+    clearInputTimeout();
+    
+    const timeoutDuration = duration || inputTimeoutDuration;
+    inputStartTime = Date.now();
+    
+    console.log(`[TIMEOUT] ⏰ Démarrage du timeout de saisie: ${timeoutDuration}ms`);
+    
+    inputTimeoutId = setTimeout(() => {
+        console.log('[TIMEOUT] ⏰ Timeout de saisie atteint');
+        handleInputTimeout();
+    }, timeoutDuration);
+    
+    // Afficher un compte à rebours visuel
+    showInputCountdown(timeoutDuration);
+}
+
+/**
+ * Arrête le timeout de saisie
+ */
+function clearInputTimeout() {
+    if (inputTimeoutId) {
+        console.log('[TIMEOUT] 🛑 Arrêt du timeout de saisie');
+        clearTimeout(inputTimeoutId);
+        inputTimeoutId = null;
+        inputStartTime = null;
+    }
+}
+
+/**
+ * Gère le timeout de saisie (élimination du joueur)
+ */
+function handleInputTimeout() {
+    console.log('[TIMEOUT] ⏰ Timeout de saisie atteint (frontend)');
+    
+    if (isInputPhase) {
+        // ✅ Vérifier si le joueur a commencé à saisir
+        const hasStartedInput = playerSequenceIndex > 0;
+        const sequenceLength = currentGameSequence.length;
+        
+        console.log(`[TIMEOUT] 📊 Analyse: position=${playerSequenceIndex}/${sequenceLength}, commencé=${hasStartedInput}`);
+        
+        if (!hasStartedInput) {
+            // ✅ AUCUNE saisie → ÉLIMINATION IMMÉDIATE
+            console.log('[TIMEOUT] ❌ Aucune saisie détectée - ÉLIMINATION IMMÉDIATE');
+            
+            isInputPhase = false;
+            setQuartersInteractive(false);
+            gameState = 'spectator';
+            clearInputTimeout();
+            playerSequenceIndex = 0;
+            
+            // Message d'élimination pour inactivité
+            showMessage('❌ Keine Eingabe!', 'Du hast nichts geklickt - Eliminiert!', 5000, 'error');
+            updatePlayerStatus('👁️ Spectateur (Inaktiv)');
+            
+            // Signaler au backend
+            if (window.mqttService.getConnectionStatus() && isLoggedIn) {
+                const timeoutData = {
+                    playerId: window.controllerId,
+                    reason: 'no_input',
+                    timestamp: new Date().toISOString(),
+                    sequencePosition: 0
+                };
+                window.mqttService.publish('PLAYER_TIMEOUT', timeoutData);
+            }
+            
+            // Message d'information sur le mode spectateur
+            setTimeout(() => {
+                showMessage('👁️ Spectateur Modus', 'Du kannst weiterhin die Sequenzen sehen!', 4000, 'info');
+            }, 6000);
+            
+        } else {
+            // ✅ Saisie partielle → ÉLIMINATION pour séquence incomplète
+            console.log(`[TIMEOUT] ⚠️ Séquence incomplète (${playerSequenceIndex}/${sequenceLength}) - ÉLIMINATION`);
+            
+            isInputPhase = false;
+            setQuartersInteractive(false);
+            gameState = 'spectator';
+            clearInputTimeout();
+            playerSequenceIndex = 0;
+            
+            // Message d'élimination pour séquence incomplète
+            showMessage('❌ Unvollständig!', `Nur ${playerSequenceIndex}/${sequenceLength} Farben - Eliminiert!`, 5000, 'error');
+            updatePlayerStatus('👁️ Spectateur (Unvollständig)');
+            
+            // Signaler au backend
+            if (window.mqttService.getConnectionStatus() && isLoggedIn) {
+                const timeoutData = {
+                    playerId: window.controllerId,
+                    reason: 'incomplete_sequence',
+                    timestamp: new Date().toISOString(),
+                    sequencePosition: playerSequenceIndex
+                };
+                window.mqttService.publish('PLAYER_TIMEOUT', timeoutData);
+            }
+            
+            // Message d'information sur le mode spectateur
+            setTimeout(() => {
+                showMessage('👁️ Spectateur Modus', 'Du kannst weiterhin die Sequenzen sehen!', 4000, 'info');
+            }, 6000);
+        }
+    }
+}
+
+/**
+ * Affiche un compte à rebours visuel pour le timeout
+ * @param {number} duration - Durée totale en ms
+ */
+function showInputCountdown(duration) {
+    const startTime = Date.now();
+    
+    const countdownInterval = setInterval(() => {
+        // ✅ Arrêter le countdown si plus en phase d'input OU si éliminé/spectateur
+        if (!isInputPhase || !inputTimeoutId || gameState === 'spectator' || gameState === 'eliminated') {
+            clearInterval(countdownInterval);
+            console.log('[COUNTDOWN] 🛑 Arrêt du countdown - phase terminée');
+            return;
+        }
+        
+        const elapsed = Date.now() - startTime;
+        const remaining = Math.max(0, duration - elapsed);
+        const secondsLeft = Math.ceil(remaining / 1000);
+        
+        if (secondsLeft <= 0) {
+            clearInterval(countdownInterval);
+            return;
+        }
+        
+        // Afficher l'avertissement dans les dernières secondes
+        if (secondsLeft <= 3) {
+            showMessage(
+                `⏰ ${secondsLeft}s restant!`, 
+                'Dépêche-toi de terminer la séquence!', 
+                800, 
+                'error'
+            );
+        } else if (secondsLeft <= 5) {
+            showMessage(
+                `⏰ ${secondsLeft}s restant`, 
+                'Plus que quelques secondes...', 
+                800, 
+                'info'
+            );
+        }
+    }, 1000);
 }
 
 function showLogin() {
@@ -232,10 +599,18 @@ function logoutPlayer() {
     
     // Nettoyer les états de jeu
     gameState = 'waiting';
-    currentRound = 1;
+    currentRound = 0;  // ✅ Remet à 0
     gameScore = 0;
     gameTime = 0;
-    moveCount = 1;
+    moveCount = 0;     // ✅ Remet à 0
+    isInputPhase = false;
+    isSequenceDisplaying = false;
+    playerSequenceIndex = 0;
+    currentGameSequence = [];
+    
+    // Reset du timer et des timeouts
+    resetGameTimer();
+    clearInputTimeout();
     
     // Nettoyer les états d'authentification
     isLoggedIn = false;
@@ -475,27 +850,96 @@ registerPasswordConfirmInput.addEventListener('keypress', (e) => {
 // Gestion des clics sur les quartiers
 quarters.forEach(quarter => {
   quarter.addEventListener('click', () => {
+    const color = quarter.dataset.color;
+    
+    // ========== AUDIO TOUJOURS ACTIF (même sans login) ==========
+    // Jouer le son et l'animation pour chaque clic
+    playColorWithAnimation(color);
+    
+    // ========== LOGIQUE DE JEU (nécessite login) ==========
     if (!isLoggedIn) {
-      showMessage('Nicht angemeldet', 'Bitte melde dich zuerst an!', 2000);
+      showMessage('Nicht angemeldet', 'Melde dich an um zu spielen!', 2000, 'info');
       return;
     }
     
-    const color = quarter.dataset.color;
-    animateQuarter(color);
+    // ✅ En mode spectateur, juste afficher un message informatif
+    if (gameState === 'spectator') {
+      showMessage('👁️ Spectateur Modus', 'Du schaust nur zu - kein Input möglich', 2000, 'info');
+      return;
+    }
     
-    // Vrai envoi MQTT
+    // Vérifier si c'est la phase de saisie
+    if (isSequenceDisplaying) {
+      showMessage('Warten!', 'Séquence en cours d\'affichage...', 1000, 'info');
+      return;
+    }
+    
+    // ✅ Vérifier si le jeu est terminé
+    if (gameState === 'finished') {
+      showMessage('🏁 Spiel beendet', 'Klicke Reset für ein neues Spiel', 2000, 'info');
+      return;
+    }
+    
+    // ========== VALIDATION LOCALE RAPIDE ==========
+    // ✅ Vérifier si c'est la bonne couleur (validation préliminaire)
+    const expectedColor = currentGameSequence[playerSequenceIndex];
+    const isCorrectColor = (color === expectedColor);
+    
+    console.log(`[SIMON] 🎯 Validation: attendu="${expectedColor}", reçu="${color}", correct=${isCorrectColor}`);
+    
+    // ========== ENVOI MQTT AVEC NOUVELLE STRUCTURE ==========
     if (window.mqttService.getConnectionStatus()) {
+      // Structure corrigée pour correspondre au backend
       const gameInput = {
-        username: currentPlayer.name,
+        playerId: window.controllerId, // Utiliser controllerId comme playerId temporaire
         color: color,
+        position: playerSequenceIndex + 1, // Position dans la séquence (1-based)
         timestamp: new Date().toISOString(),
-        action: 'button_press'
+        responseTime: inputStartTime ? Date.now() - inputStartTime : Date.now()
       };
       
-      window.mqttService.publish('GAME_INPUT', gameInput);
-      showMessage('Eingabe gesendet', `${color.toUpperCase()} Button über MQTT gesendet`, 1000);
+      // Publier sur le bon topic (player/{id}/input)
+      const inputTopic = `PLAYER_INPUT`; // Le service MQTT va construire le topic complet
+      window.mqttService.publish(inputTopic, gameInput);
+      
+      console.log(`[SIMON] 📤 Envoi input: ${color} à position ${gameInput.position}`);
+      
+      // ✅ Gestion immédiate selon la couleur
+      if (isCorrectColor) {
+        // Couleur correcte - incrémenter et continuer
+        playerSequenceIndex++;
+        console.log(`[SIMON] ✅ Couleur correcte - position suivante: ${playerSequenceIndex}`);
+        
+        // ✅ Vérifier si la séquence est complète côté frontend
+        if (playerSequenceIndex >= currentGameSequence.length) {
+          console.log('[SIMON] 🎉 Séquence complète côté frontend !');
+          isInputPhase = false;
+          setQuartersInteractive(false);
+          clearInputTimeout();
+          playerSequenceIndex = 0; // Reset pour la prochaine séquence
+          showMessage('🎉 Séquence complète!', 'Warte auf Bestätigung...', 2000, 'success');
+        }
     } else {
-      showMessage('MQTT Fehler', 'Keine Verbindung zur THM!', 2000);
+        // ✅ Couleur incorrecte - élimination immédiate
+        console.log(`[SIMON] ❌ Couleur incorrecte - ÉLIMINATION IMMÉDIATE`);
+        isInputPhase = false;
+        setQuartersInteractive(false);
+        gameState = 'spectator';
+        clearInputTimeout();
+        playerSequenceIndex = 0;
+        
+        // Message d'élimination immédiate
+        showMessage('❌ Falsch! Eliminiert!', `Erwartete: ${expectedColor}, bekommen: ${color}`, 5000, 'error');
+        updatePlayerStatus('👁️ Spectateur (Falsch)');
+        
+        // Message d'information sur le mode spectateur
+        setTimeout(() => {
+            showMessage('👁️ Spectateur Modus', 'Du kannst weiterhin die Sequenzen sehen!', 4000, 'info');
+        }, 6000);
+      }
+      
+    } else {
+      showMessage('MQTT Fehler', 'Keine Verbindung zur THM!', 2000, 'error');
     }
     
     // Augmenter le compteur de mouvements
@@ -712,14 +1156,33 @@ readyBtn.addEventListener('click', async () => {
 });
 
 resetBtn.addEventListener('click', () => {
+  console.log('[RESET] 🔄 Reset du jeu demandé');
+  
+  // Remettre à zéro toutes les variables de jeu
   gameScore = 0;
-  currentRound = 1;
-  moveCount = 1;
-  gameTime = 0;
+  currentRound = 0;  // ✅ Remet à 0, sera mis à 1 à la première séquence
+  moveCount = 0;     // ✅ Remet à 0
+  gameState = 'waiting';
+  isInputPhase = false;
+  isSequenceDisplaying = false;
+  playerSequenceIndex = 0;
+  currentGameSequence = [];
+  
+  // ✅ Réinitialiser le statut du joueur (sortir du mode spectateur)
+  if (isLoggedIn && isInSession) {
+    updatePlayerStatus(isReady ? 'Bereit' : 'Wartend');
+  }
+  
+  // Reset du timer et des timeouts
+  resetGameTimer();
+  clearInputTimeout();
+  
+  // Mise à jour de l'interface
   updateGameStats();
-  document.getElementById('gameTime').textContent = '00:00';
-  document.getElementById('currentRound').textContent = '1';
-  showMessage('Reset', 'Spiel wurde zurückgesetzt', 1500);
+  setQuartersInteractive(true); // Réactiver les quartiers pour l'audio
+  
+  showMessage('🔄 Reset', 'Spiel wurde zurückgesetzt', 2000, 'success');
+  console.log('[RESET] ✅ Reset terminé');
 });
 
 // Gestion du clavier
@@ -742,8 +1205,20 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
-// Timer de jeu
-setInterval(() => {
+// ========== TIMER DE JEU CONTRÔLÉ ==========
+let gameTimerInterval = null;
+
+/**
+ * Démarre le timer de jeu
+ */
+function startGameTimer() {
+    if (gameTimerInterval) {
+        console.log('[TIMER] Timer déjà en cours');
+        return;
+    }
+    
+    console.log('[TIMER] ⏰ Démarrage du timer de jeu');
+    gameTimerInterval = setInterval(() => {
   if (gameState === 'playing') {
     gameTime++;
     const minutes = Math.floor(gameTime / 60).toString().padStart(2, '0');
@@ -751,12 +1226,67 @@ setInterval(() => {
     document.getElementById('gameTime').textContent = `${minutes}:${seconds}`;
   }
 }, 1000);
+}
+
+/**
+ * Arrête le timer de jeu
+ */
+function stopGameTimer() {
+    if (gameTimerInterval) {
+        console.log('[TIMER] ⏹️ Arrêt du timer de jeu');
+        clearInterval(gameTimerInterval);
+        gameTimerInterval = null;
+    }
+}
+
+/**
+ * Remet à zéro le timer de jeu
+ */
+function resetGameTimer() {
+    console.log('[TIMER] 🔄 Reset du timer de jeu');
+    stopGameTimer();
+    gameTime = 0;
+    document.getElementById('gameTime').textContent = '00:00';
+}
 
 // ========== GAME TIMER AND STATUS HANDLERS ==========
 
 function handleGameTimer(data) {
     console.log('[GAME] Timer update received:', data);
     
+    // ========== GESTION DES TIMERS DE SAISIE ==========
+    if (data.type === 'input' && typeof data.seconds === 'number') {
+        const seconds = data.seconds;
+        console.log(`[GAME] Timer de saisie: ${seconds}s`);
+        
+        // Configurer le timeout de saisie basé sur le backend
+        inputTimeoutDuration = seconds * 1000;
+        
+        // Si on est déjà en phase de saisie, redémarrer le timeout
+        if (isInputPhase) {
+            console.log('[GAME] Redémarrage du timeout avec la nouvelle durée');
+            startInputTimeout(inputTimeoutDuration);
+        }
+        
+        return;
+    }
+    
+    // ========== GESTION DES TIMERS DE MÉMORISATION ==========
+    if (data.type === 'memorization' && typeof data.seconds === 'number') {
+        const seconds = data.seconds;
+        console.log(`[GAME] Timer de mémorisation: ${seconds}s`);
+        
+        showMessage(
+            '🧠 Mémorisation',
+            `Temps pour mémoriser: ${seconds}s`,
+            seconds * 1000,
+            'info'
+        );
+        
+        return;
+    }
+    
+    // ========== GESTION DES COUNTDOWNS ==========
     if (data.type === 'countdown' && typeof data.seconds === 'number') {
         const seconds = data.seconds;
         
@@ -789,6 +1319,16 @@ function handleGameTimer(data) {
             if (isLoggedIn && isInSession) {
                 updatePlayerStatus('Spiel läuft');
                 gameState = 'playing';
+                // ✅ Démarrer le timer seulement quand le jeu commence
+                startGameTimer();
+                
+                // ✅ Attendre la première séquence - timeout de sécurité
+                setTimeout(() => {
+                    if (gameState === 'playing' && currentGameSequence.length === 0) {
+                        console.warn('[SIMON] ⚠️ Aucune séquence reçue après 5s');
+                        showMessage('⚠️ Attente séquence', 'Attente de la première séquence...', 3000, 'info');
+                    }
+                }, 5000);
             }
         }
     }
@@ -833,12 +1373,280 @@ function handleGameStatus(data) {
                     'info'
                 );
                 gameState = 'waiting';
+                // ✅ Arrêter le timer si on retourne en attente
+                stopGameTimer();
                 
                 if (isLoggedIn && isInSession) {
                     updatePlayerStatus(isReady ? 'Bereit' : 'Wartend');
                 }
                 break;
+                
+            case 'FINISHED':
+                // ✅ Jeu terminé - ARRÊTER TOUT
+                console.log('[SIMON] 🏁 Jeu terminé - arrêt complet');
+                
+                showMessage(
+                    '🏁 Spiel beendet',
+                    'Alle Spieler eliminiert - Spiel zu Ende!',
+                    6000,
+                    'error'
+                );
+                
+                // ✅ État final - plus de spectateur
+                gameState = 'finished';
+                isInputPhase = false;
+                isSequenceDisplaying = false;
+                
+                // ✅ Arrêter TOUT
+                stopGameTimer();
+                clearInputTimeout();
+                
+                // ✅ Réactiver l'audio pour les tests
+                setQuartersInteractive(true);
+                
+                // ✅ Réinitialiser les variables de jeu
+                currentGameSequence = [];
+                playerSequenceIndex = 0;
+                
+                if (isLoggedIn && isInSession) {
+                    updatePlayerStatus('🏁 Spiel beendet');
+                }
+                
+                // Proposer un nouveau jeu après un délai
+                setTimeout(() => {
+                    showMessage('🔄 Neues Spiel?', 'Klicke Reset für eine neue Runde!', 10000, 'info');
+                }, 8000);
+                
+                console.log('[SIMON] ✅ Jeu complètement arrêté - aucune séquence ne sera plus affichée');
+                break;
         }
+    }
+}
+
+// ========== NOUVEAUX HANDLERS POUR LES SÉQUENCES SIMON ==========
+
+/**
+ * Gère la réception d'une séquence Simon du backend
+ */
+function handleGameSequence(data) {
+    console.log('[SIMON] Séquence reçue du backend:', data);
+    
+    try {
+        // ✅ VÉRIFIER si le jeu est terminé - ne pas afficher de séquences
+        if (gameState === 'finished') {
+            console.log('[SIMON] 🚫 Jeu terminé - séquence ignorée');
+            showMessage('🏁 Jeu terminé', 'Plus de séquences - le jeu est fini!', 3000, 'info');
+            return;
+        }
+        
+        // Validation des données
+        if (!data.sequence || !Array.isArray(data.sequence)) {
+            console.error('[SIMON] Séquence invalide:', data);
+            showMessage('Erreur', 'Séquence invalide reçue', 3000, 'error');
+            return;
+        }
+        
+        // Mettre à jour les variables globales
+        currentGameSequence = data.sequence;
+        currentRound = data.round || currentRound;
+        sequenceDisplaySpeed = data.displaySpeed || 1000;
+        
+        console.log(`[SIMON] Round ${currentRound}: ${data.sequence.length} couleurs`);
+        
+        // ✅ S'assurer que le jeu est en état "playing" et que le timer démarre
+        if (gameState !== 'playing' && gameState !== 'spectator') {
+            console.log('[SIMON] ⏰ Démarrage du jeu suite à la réception de la séquence');
+            gameState = 'playing';
+            startGameTimer();
+        }
+        
+        // ✅ Afficher la séquence même en mode spectateur
+        if (gameState === 'spectator') {
+            console.log('[SIMON] 👁️ Affichage séquence en mode spectateur');
+            showMessage('👁️ Spectateur', `Round ${currentRound} - Séquence des joueurs actifs`, 3000, 'info');
+        }
+        
+        // Afficher la séquence avec effets visuels et sons
+        displaySimonSequence(data.sequence, sequenceDisplaySpeed);
+        
+        // Mettre à jour l'affichage du jeu
+        updateGameStats();
+        
+    } catch (error) {
+        console.error('[SIMON] Erreur lors du traitement de la séquence:', error);
+        showMessage('Erreur', 'Erreur lors du traitement de la séquence', 3000, 'error');
+    }
+}
+
+/**
+ * Gère le feedback individuel du joueur
+ */
+function handlePlayerFeedback(data) {
+    console.log('[SIMON] Feedback reçu:', data);
+    
+    try {
+        const type = data.type;
+        const message = data.message || '';
+        const position = data.position || 0;
+        
+        switch (type) {
+            case 'correct':
+                showMessage('✅ Richtig!', message, 1500, 'success');
+                console.log(`[SIMON] Input correct à la position ${position}`);
+                break;
+                
+            case 'incorrect':
+                showMessage('❌ Falsch! Eliminiert!', message, 5000, 'error');
+                console.log(`[SIMON] Input incorrect à la position ${position} - ÉLIMINATION`);
+                
+                // ✅ ÉLIMINATION IMMÉDIATE sur erreur
+                isInputPhase = false;
+                setQuartersInteractive(false);
+                gameState = 'spectator'; // ✅ Mode spectateur immédiatement
+                clearInputTimeout();
+                
+                // ✅ Afficher le statut d'élimination
+                updatePlayerStatus('👁️ Spectateur (Falsch)');
+                
+                // ✅ Réinitialiser pour la prochaine séquence (mode spectateur)
+                playerSequenceIndex = 0;
+                
+                // Message d'information sur le mode spectateur
+                setTimeout(() => {
+                    showMessage('👁️ Spectateur Modus', 'Du kannst weiterhin die Sequenzen sehen!', 4000, 'info');
+                }, 6000);
+                
+                console.log('[SIMON] ❌ Joueur éliminé pour erreur - passage en mode spectateur');
+                break;
+                
+            case 'sequence_complete':
+                showMessage('🎉 Séquence complète!', message, 2000, 'success');
+                console.log(`[SIMON] Séquence complétée au round ${currentRound}`);
+                isInputPhase = false;
+                setQuartersInteractive(false);
+                // ✅ Arrêter le timeout car la séquence est complète
+                clearInputTimeout();
+                // ✅ Réinitialiser l'index pour la prochaine séquence
+                playerSequenceIndex = 0;
+                console.log('[SIMON] ✅ Phase d\'input terminée - attente prochaine séquence');
+                break;
+                
+            case 'eliminated':
+                showMessage('💀 Eliminiert!', message, 5000, 'error');
+                console.log('[SIMON] Joueur éliminé - vérification si tous éliminés');
+                isInputPhase = false;
+                setQuartersInteractive(false);
+                clearInputTimeout();
+                
+                // ✅ Vérifier si c'est une élimination générale (tous les joueurs)
+                // Le backend devrait envoyer FINISHED si tous sont éliminés
+                // En attendant, passer en mode spectateur temporaire
+                gameState = 'spectator';
+                
+                // Afficher le statut spectateur (temporaire)
+                updatePlayerStatus('👁️ Spectateur (Eliminiert)');
+                
+                // Message d'information - mais peut être interrompu par FINISHED
+                setTimeout(() => {
+                    if (gameState === 'spectator') { // Seulement si pas encore FINISHED
+                        showMessage('👁️ Spectateur Modus', 'Du kannst weiterhin die Sequenzen sehen!', 4000, 'info');
+                    }
+                }, 6000);
+                break;
+                
+            case 'timeout':
+                showMessage('⏰ Zeit abgelaufen!', message, 3000, 'error');
+                console.log('[SIMON] Timeout confirmé par le backend');
+                isInputPhase = false;
+                setQuartersInteractive(false);
+                
+                // ✅ Le backend a confirmé le timeout - passer en mode spectateur
+                gameState = 'spectator';
+                // ✅ GARDER le timer pour continuer à voir les séquences
+                // stopGameTimer(); // ← Commenté pour rester spectateur
+                clearInputTimeout();
+                
+                // Afficher le statut spectateur
+                updatePlayerStatus('👁️ Spectateur (Timeout)');
+                
+                // Message d'information sur le mode spectateur
+                setTimeout(() => {
+                    showMessage('👁️ Spectateur Modus', 'Du kannst weiterhin die Sequenzen sehen!', 4000, 'info');
+                }, 4000);
+                break;
+                
+            default:
+                console.log(`[SIMON] Feedback non géré: ${type} - ${message}`);
+                showMessage('Info', message, 2000, 'info');
+        }
+        
+    } catch (error) {
+        console.error('[SIMON] Erreur lors du traitement du feedback:', error);
+    }
+}
+
+/**
+ * Gère les résultats de round ou finaux
+ */
+function handleGameResults(data, type) {
+    console.log(`[SIMON] Résultats ${type} reçus:`, data);
+    
+    try {
+        if (type === 'round') {
+            // Résultats de round
+            const round = data.round || currentRound;
+            const playersLeft = data.playersLeft || 0;
+            const message = `Round ${round} terminé - ${playersLeft} joueurs restants`;
+            
+            showMessage('🏁 Round terminé', message, 3000, 'info');
+            
+        } else if (type === 'final') {
+            // Résultats finaux
+            const winner = data.winner;
+            const finalScore = data.score || 0;
+            
+            if (winner === currentPlayer?.name) {
+                showMessage('🏆 Gewonnen!', `Glückwunsch! Score: ${finalScore}`, 5000, 'success');
+            } else {
+                showMessage('🎮 Spiel beendet', `Gewinner: ${winner}`, 5000, 'info');
+            }
+            
+            // Réinitialiser l'état du jeu
+            gameState = 'finished';
+            isInputPhase = false;
+            setQuartersInteractive(true); // ✅ Garder l'audio actif même après la fin
+            // ✅ Arrêter le timer quand le jeu est terminé
+            stopGameTimer();
+            clearInputTimeout();
+            
+            // Afficher les options de fin de jeu
+            setTimeout(() => {
+                showMessage('🎮 Nouvelle partie?', 'Klicke Reset für ein neues Spiel', 10000, 'info');
+            }, 6000);
+        }
+        
+    } catch (error) {
+        console.error('[SIMON] Erreur lors du traitement des résultats:', error);
+    }
+}
+
+/**
+ * Gère la liste des joueurs
+ */
+function handlePlayersList(data) {
+    console.log('[SIMON] Liste des joueurs reçue:', data);
+    
+    try {
+        const players = data.players || [];
+        const activePlayers = players.filter(p => p.status === 'ACTIVE').length;
+        
+        console.log(`[SIMON] ${activePlayers}/${players.length} joueurs actifs`);
+        
+        // Mettre à jour l'affichage si nécessaire
+        // (peut être utilisé pour afficher la liste des joueurs dans l'interface)
+        
+    } catch (error) {
+        console.error('[SIMON] Erreur lors du traitement de la liste des joueurs:', error);
     }
 }
 
@@ -954,6 +1762,16 @@ function initializeMqtt() {
                 handleGameTimer(data);
             } else if (topic.includes('game/status')) {
                 handleGameStatus(data);
+            } else if (topic.includes('game/sequence')) {
+                handleGameSequence(data);
+            } else if (topic.includes('game/results/round')) {
+                handleGameResults(data, 'round');
+            } else if (topic.includes('game/results/final')) {
+                handleGameResults(data, 'final');
+            } else if (topic.includes('game/players/list')) {
+                handlePlayersList(data);
+            } else if (topic.includes('player/feedback')) {
+                handlePlayerFeedback(data);
             } else if (topic.includes('lobby/session/join/response')) {
                 console.log('[DEBUG] Received lobby/session/join/response:', data);
                 console.log('[DEBUG] Current state before processing - isInSession:', isInSession, 'sessionId:', sessionId);
@@ -1169,11 +1987,238 @@ window.mqttService.onConnectionStatusChange((connected) => {
     }
 });
 
-// Initialisation
+// ========== INITIALISATION ==========
+console.log('[CONTROLLER] Initialisation du contrôleur Simon...');
+
+// Initialiser l'affichage avec les bonnes valeurs initiales
+document.getElementById('gameTime').textContent = '00:00';
+document.getElementById('currentRound').textContent = '0';  // ✅ Affiche 0 au début
 updateGameStats();
+
+// Initialiser l'état des quartiers (TOUJOURS interactifs pour l'audio)
+setQuartersInteractive(true);
+
+// Initialiser MQTT
 initializeMqtt();
-updateButtonStates(); // Initialiser l'état des boutons
-showMessage('Simon Arena', 'Klicke auf das Avatar um dich anzumelden!', 4000);
+
+// Initialiser l'état des boutons
+updateButtonStates();
+
+// Message de bienvenue avec mention de l'audio
+showMessage('🎮 Simon Arena', 'Klicke auf die Farben für Töne! 🎵 Melde dich an um zu spielen.', 5000, 'info');
+
+console.log('[CONTROLLER] ✅ Contrôleur Simon initialisé avec succès');
+console.log('[CONTROLLER] 🎵 Système audio activé - Clique sur les couleurs pour tester!');
+console.log('[CONTROLLER] ⏰ Timer de jeu: ARRÊTÉ (démarrera seulement avec le jeu)');
+
+// ========== VÉRIFICATION DES ÉLÉMENTS DOM ==========
+console.log(`[CONTROLLER] 🔍 ${quarters.length} quartiers Simon trouvés:`);
+quarters.forEach((quarter, index) => {
+    const color = quarter.dataset.color;
+    console.log(`[CONTROLLER]   ${index + 1}. ${color} quarter (id: ${quarter.id})`);
+});
+
+if (quarters.length === 0) {
+    console.error('[CONTROLLER] ❌ ERREUR: Aucun quartier Simon trouvé! Vérifiez le HTML.');
+} else {
+    console.log('[CONTROLLER] ✅ Tous les quartiers sont prêts pour l\'audio!');
+    
+    // Test rapide des fonctions audio
+    if (typeof playColorSound === 'function' && typeof playColorWithAnimation === 'function') {
+        console.log('[CONTROLLER] ✅ Fonctions audio disponibles');
+    } else {
+        console.error('[CONTROLLER] ❌ Fonctions audio manquantes!');
+    }
+}
+
+// ========== FONCTIONS DE TEST (MODE DÉVELOPPEMENT) ==========
+if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+    // Ajouter des fonctions de test au debugController existant
+    if (window.debugController) {
+        window.debugController.testAudio = () => {
+            console.log('[TEST] Test des sons Simon...');
+            const colors = ['red', 'green', 'blue', 'yellow'];
+            let i = 0;
+            
+            const testInterval = setInterval(() => {
+                if (i >= colors.length) {
+                    clearInterval(testInterval);
+                    console.log('[TEST] Test audio terminé');
+                    return;
+                }
+                
+                const color = colors[i];
+                console.log(`[TEST] Test couleur: ${color}`);
+                playColorWithAnimation(color);
+                i++;
+            }, 800);
+        };
+        
+        window.debugController.testSequence = () => {
+            console.log('[TEST] Test d\'une séquence Simon...');
+            const testSequence = ['red', 'blue', 'yellow', 'green', 'red'];
+            displaySimonSequence(testSequence, 800);
+        };
+        
+        window.debugController.testTimeout = () => {
+            console.log('[TEST] Test du timeout de saisie...');
+            if (!isInputPhase) {
+                // Simuler une phase de saisie
+                isInputPhase = true;
+                setQuartersInteractive(true);
+                showMessage('🧪 Test Timeout', 'Phase de saisie simulée - 5s timeout', 2000, 'info');
+            }
+            // Démarrer un timeout court pour le test
+            startInputTimeout(5000);
+        };
+        
+        window.debugController.testGameSequence = () => {
+            console.log('[TEST] Test de la réception d\'une séquence...');
+            const mockSequenceData = {
+                gameId: 'test-game',
+                round: 1,
+                sequence: ['red', 'green', 'blue'],
+                displaySpeed: 800
+            };
+            handleGameSequence(mockSequenceData);
+        };
+        
+        window.debugController.testElimination = () => {
+            console.log('[TEST] Test de l\'élimination...');
+            const mockFeedback = {
+                type: 'eliminated',
+                message: 'Test elimination - wrong color',
+                position: 2
+            };
+            handlePlayerFeedback(mockFeedback);
+        };
+        
+        window.debugController.testGameEnd = () => {
+            console.log('[TEST] Test de la fin de jeu...');
+            const mockResults = {
+                winner: 'TestPlayer',
+                score: 150
+            };
+            handleGameResults(mockResults, 'final');
+        };
+        
+        window.debugController.testSpectatorSequence = () => {
+            console.log('[TEST] Test séquence en mode spectateur...');
+            // D'abord simuler l'élimination
+            window.debugController.testElimination();
+            // Puis envoyer une séquence
+            setTimeout(() => {
+                window.debugController.testGameSequence();
+            }, 2000);
+        };
+        
+        window.debugController.testWrongColor = () => {
+            console.log('[TEST] Test couleur incorrecte...');
+            // Simuler une séquence
+            currentGameSequence = ['red', 'green'];
+            playerSequenceIndex = 0;
+            isInputPhase = true;
+            gameState = 'playing';
+            
+            console.log('[TEST] Séquence: red, green - Clique sur BLUE pour tester l\'élimination');
+            showMessage('🧪 Test', 'Clique sur BLUE pour tester l\'erreur', 5000, 'info');
+        };
+        
+        window.debugController.testCorrectSequence = () => {
+            console.log('[TEST] Test séquence correcte...');
+            // Simuler une séquence courte
+            currentGameSequence = ['red'];
+            playerSequenceIndex = 0;
+            isInputPhase = true;
+            gameState = 'playing';
+            startInputTimeout(11000);
+            
+            console.log('[TEST] Séquence: red - Clique sur RED pour tester la validation');
+            showMessage('🧪 Test', 'Clique sur RED pour compléter la séquence', 5000, 'info');
+        };
+        
+        window.debugController.testNoInput = () => {
+            console.log('[TEST] Test aucune saisie...');
+            // Simuler une séquence
+            currentGameSequence = ['red', 'green'];
+            playerSequenceIndex = 0; // ✅ Aucune saisie
+            isInputPhase = true;
+            gameState = 'playing';
+            
+            // Démarrer un timeout court pour le test
+            startInputTimeout(3000);
+            
+            console.log('[TEST] Séquence: red, green - NE CLIQUE SUR RIEN pour tester l\'élimination');
+            showMessage('🧪 Test Inaktivität', 'NE CLIQUE SUR RIEN - Test timeout', 2500, 'warning');
+        };
+        
+        window.debugController.testPartialInput = () => {
+            console.log('[TEST] Test saisie partielle...');
+            // Simuler une séquence de 3 couleurs
+            currentGameSequence = ['red', 'green', 'blue'];
+            playerSequenceIndex = 0;
+            isInputPhase = true;
+            gameState = 'playing';
+            
+            // Démarrer un timeout court
+            startInputTimeout(5000);
+            
+            console.log('[TEST] Séquence: red, green, blue - Clique sur RED puis ATTENDS pour tester saisie partielle');
+            showMessage('🧪 Test Partiell', 'Clique RED puis attends le timeout', 4500, 'warning');
+        };
+        
+        window.debugController.testAllEliminated = () => {
+            console.log('[TEST] Test tous éliminés...');
+            
+            // Simuler d'abord une élimination
+            const mockFeedback = {
+                type: 'eliminated',
+                message: 'Test - tous éliminés',
+                position: 1
+            };
+            handlePlayerFeedback(mockFeedback);
+            
+            // Puis simuler le status FINISHED après 3 secondes
+            setTimeout(() => {
+                const mockStatus = {
+                    gameId: 'test-game',
+                    state: 'FINISHED',
+                    totalPlayers: 2,
+                    activePlayers: 0,
+                    currentRound: 2
+                };
+                handleGameStatus(mockStatus);
+            }, 3000);
+            
+            console.log('[TEST] Élimination → FINISHED dans 3 secondes');
+            showMessage('🧪 Test Fin', 'Élimination puis fin de jeu dans 3s', 2500, 'warning');
+        };
+        
+        console.log('🧪 Fonctions de test ajoutées:');
+        console.log('  - window.debugController.testAudio() : Test des sons');
+        console.log('  - window.debugController.testSequence() : Test d\'une séquence');
+        console.log('  - window.debugController.testTimeout() : Test du timeout de saisie');
+        console.log('  - window.debugController.testGameSequence() : Test de réception de séquence');
+        console.log('  - window.debugController.testElimination() : Test d\'élimination');
+        console.log('  - window.debugController.testGameEnd() : Test de fin de jeu');
+        console.log('  - window.debugController.testSpectatorSequence() : Test mode spectateur');
+        console.log('  - window.debugController.testWrongColor() : Test couleur incorrecte');
+        console.log('  - window.debugController.testCorrectSequence() : Test validation correcte');
+        console.log('  - window.debugController.testNoInput() : Test aucune saisie');
+        console.log('  - window.debugController.testPartialInput() : Test saisie partielle');
+        console.log('  - window.debugController.testAllEliminated() : Test tous éliminés → fin de jeu');
+        
+        // Test automatique après 3 secondes si demandé
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.get('autotest') === 'true') {
+            console.log('[TEST] 🚀 Test automatique dans 3 secondes...');
+            setTimeout(() => {
+                console.log('[TEST] Lancement du test audio automatique');
+                window.debugController.testAudio();
+            }, 3000);
+        }
+    }
+}
 
 // ==================== AVATAR SELECTOR FUNCTIONS ====================
 

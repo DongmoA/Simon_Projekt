@@ -85,12 +85,19 @@ public class MqttController {
 
         eventBus.consumer("simon.game.sequence", msg -> {
             JsonObject data = (JsonObject) msg.body();
-            mqttService.publishGameSequence(
-                data.getString("gameId"),
-                data.getInteger("round"),
-                data.getJsonArray("sequence").getList(),
-                data.getInteger("displaySpeed", 1000)
-            );
+            logger.info("📥 EventBus sequence received: {}", data.encode());
+            
+            try {
+                mqttService.publishGameSequence(
+                    data.getString("gameId"),
+                    data.getInteger("round"),
+                    data.getJsonArray("sequence").getList(),
+                    data.getInteger("displaySpeed", 1000)
+                );
+                logger.info("✅ Sequence successfully published via MQTT");
+            } catch (Exception e) {
+                logger.error("❌ Error publishing sequence via MQTT: {}", e.getMessage());
+            }
         });
 
         eventBus.consumer("simon.game.timer", msg -> {

@@ -388,11 +388,19 @@ public class GameStateManager {
         
         logger.info("Game started with {} players in session {}", playerStates.size(), currentLobbyId);
         
+        // ✅ CORRECTION CRITIQUE : Déclencher le GameService pour démarrer les séquences
+        eventBus.publish("game.control.start", new JsonObject()
+            .put("sessionId", currentLobbyId)
+            .put("playerCount", playerStates.size())
+            .put("requestedBy", "GameStateManager"));
+        
         eventBus.publish("session.game.started", new JsonObject()
             .put("sessionId", currentLobbyId)
             .put("playerCount", playerStates.size())
             .put("redirectUrl", "http://localhost:81"));
         publishLobbyUpdate(getSessionInfo().put("lastEvent", "game_started"));
+        
+        logger.info("🎮 GameService start triggered for session {}", currentLobbyId);
     }
 
     /**

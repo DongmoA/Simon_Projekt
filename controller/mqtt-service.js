@@ -168,7 +168,20 @@ class MqttService {
         }
 
         try {
-            const fullTopic = buildTopic(topic);
+            let fullTopic;
+            
+            // ========== GESTION SPÉCIALE POUR LES TOPICS DE JOUEUR ==========
+            if (topic === 'PLAYER_INPUT' && window.controllerId) {
+                // Construire le topic personnalisé pour l'input du joueur
+                fullTopic = window.MQTT_CONFIG.TOPIC_PREFIX + 'player/' + window.controllerId + '/input';
+            } else if (topic === 'PLAYER_TIMEOUT' && window.controllerId) {
+                // ✅ Topic personnalisé pour les timeouts
+                fullTopic = window.MQTT_CONFIG.TOPIC_PREFIX + 'player/' + window.controllerId + '/timeout';
+            } else {
+                // Utiliser la construction normale du topic
+                fullTopic = buildTopic(topic);
+            }
+            
             const payload = typeof message === 'string' ? message : JSON.stringify(message);
             
             this.client.publish(fullTopic, payload, { qos: 1 }, (error) => {
@@ -216,6 +229,10 @@ class MqttService {
         const baseTopics = [
             'GAME_STATUS',
             'GAME_TIMER',
+            'GAME_SEQUENCE',           // ⚠️ CRITIQUE : Pour recevoir les séquences Simon
+            'GAME_RESULTS_ROUND',      // Pour les résultats de round
+            'GAME_RESULTS_FINAL',      // Pour les résultats finaux
+            'GAME_PLAYERS_LIST',       // Pour la liste des joueurs
             'PLAYER_JOIN',
             'PLAYER_LEAVE'
         ];
@@ -233,7 +250,9 @@ class MqttService {
                 buildPersonalizedResponseTopic('lobby/session/leave/response', window.controllerId),
                 buildPersonalizedResponseTopic('lobby/session/ready/response', window.controllerId),
                 buildPersonalizedResponseTopic('avatar/list/response', window.controllerId),
-                buildPersonalizedResponseTopic('avatar/update/response', window.controllerId)
+                buildPersonalizedResponseTopic('avatar/update/response', window.controllerId),
+                // ========== TOPICS PERSONNALISÉS POUR LES SÉQUENCES ==========
+                buildPersonalizedResponseTopic('player/feedback', window.controllerId)  // Feedback individuel
             ];
             
             personalizedTopics.forEach(fullTopic => {

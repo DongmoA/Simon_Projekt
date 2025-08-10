@@ -44,7 +44,7 @@ public class GameService extends AbstractVerticle {
     
     // Timing
     private static final int SEQUENCE_DISPLAY_TIME = 1000; // 1 second per color
-    private static final int INPUT_TIMEOUT = 10000; // 10 seconds to complete input
+    private static final int INPUT_TIMEOUT = 12000; // 12 seconds to complete input (backend authority)
     
     public GameService() {
         logger.info("GameService initialized");
@@ -70,8 +70,13 @@ public class GameService extends AbstractVerticle {
         eventBus.consumer("game.control.start", msg -> {
             JsonObject data = (JsonObject) msg.body();
             String requestedBy = data.getString("requestedBy", "system");
-            logger.info("🎮 Game start requested by: {}", requestedBy);
-            startGame();
+            logger.info("🎮 Game start requested by: {} - Data: {}", requestedBy, data.encode());
+            try {
+                startGame();
+                logger.info("✅ GameService.startGame() completed successfully");
+            } catch (Exception e) {
+                logger.error("❌ Error in GameService.startGame(): {}", e.getMessage(), e);
+            }
         });
         
         // Game stop from MQTT
@@ -193,6 +198,8 @@ public class GameService extends AbstractVerticle {
     private void startNewRound() {
         currentRound++;
         
+        logger.info("🎯 Starting round {} for game {}", currentRound, currentGameId);
+        
         // Reset player positions for new round
         playerCurrentPosition.clear();
         playerResponseTimes.clear();
@@ -203,19 +210,26 @@ public class GameService extends AbstractVerticle {
         // Convert to string colors for display
         List<String> colorSequence = convertSequenceToColors(currentSequence);
         
+        logger.info("🎨 Generated sequence for round {}: {}", currentRound, colorSequence);
+        
         // Publish sequence to all players via MQTT
         JsonObject sequenceData = new JsonObject()
             .put("gameId", currentGameId)
             .put("round", currentRound)
             .put("sequence", new JsonArray(colorSequence))
             .put("displaySpeed", SEQUENCE_DISPLAY_TIME);
+            
+        logger.info("📤 Publishing sequence to EventBus: simon.game.sequence - {}", sequenceData.encode());
         vertx.eventBus().publish("simon.game.sequence", sequenceData);
         
         // Start timer for memorization phase
-        publishGameTimer(calculateMemorizationTime(), "memorization");
+        int memorizationTime = calculateMemorizationTime();
+        logger.info("⏰ Starting memorization timer: {}s", memorizationTime);
+        publishGameTimer(memorizationTime, "memorization");
         
         // After memorization time, start input phase
-        vertx.setTimer(calculateMemorizationTime() * 1000 + 1000, id -> {
+        vertx.setTimer(memorizationTime * 1000 + 1000, id -> {
+            logger.info("⌨️ Starting input phase for round {}", currentRound);
             startInputPhase();
         });
         
@@ -457,7 +471,21 @@ public class GameService extends AbstractVerticle {
     
     private void handlePlayerTimeout(JsonObject data) {
         String playerId = data.getString("playerId");
-        eliminatePlayer(playerId, "timeout");
+        String reason = data.getString("reason", "timeout");
+        Integer sequencePosition = data.getInteger("sequencePosition", -1);
+        
+        // ✅ Gestion des différents types de timeout
+        String eliminationReason = switch (reason) {
+            case "no_input" -> "no_input";
+            case "incomplete_sequence" -> "incomplete_sequence";
+            case "input_timeout" -> "timeout";
+            default -> "timeout";
+        };
+        
+        logger.info("⏰ Player {} timeout - reason: {}, position: {}", 
+                   playerId, reason, sequencePosition);
+        
+        eliminatePlayer(playerId, eliminationReason);
     }
     
     private void handlePlayerStatusUpdate(JsonObject data) {
@@ -488,6 +516,8 @@ public class GameService extends AbstractVerticle {
         String message = switch (reason) {
             case "wrong_color" -> "Wrong color! You're eliminated.";
             case "timeout" -> "Time's up! You're eliminated.";
+            case "no_input" -> "No input detected! You're eliminated.";
+            case "incomplete_sequence" -> "Incomplete sequence! You're eliminated.";
             default -> "You've been eliminated.";
         };
         
@@ -496,9 +526,21 @@ public class GameService extends AbstractVerticle {
         logger.info("❌ Player {} eliminated: {}", playerData.username, reason);
         
         // Check if game should end
-        if (getActivePlayerCount() <= 1) {
+        int activeCount = getActivePlayerCount();
+        logger.info("🔍 Active players remaining: {}", activeCount);
+        
+        if (activeCount <= 0) {
+            // Tous les joueurs éliminés - fin de jeu sans gagnant
+            logger.info("🏁 All players eliminated - ending game");
+            endGame(null);
+        } else if (activeCount == 1) {
+            // Un seul joueur restant - il gagne
             String winner = getLastActivePlayer();
+            logger.info("🏆 Only one player remaining - {} wins!", winner);
             endGame(winner);
+        } else {
+            // Plusieurs joueurs restants - le jeu continue
+            logger.info("🎮 Game continues with {} active players", activeCount);
         }
     }
     

@@ -21,6 +21,14 @@ window.MQTT_CONFIG = {
         PLAYER_READY: "simon/player/ready",
         GAME_STATUS: "game/status",
         GAME_TIMER: "game/timer",
+        // ========== TOPICS CRITIQUES POUR LES SÉQUENCES ==========
+        GAME_SEQUENCE: "game/sequence",              // Réception des séquences Simon
+        GAME_RESULTS_ROUND: "game/results/round",    // Résultats de round
+        GAME_RESULTS_FINAL: "game/results/final",    // Résultats finaux
+        GAME_PLAYERS_LIST: "game/players/list",      // Liste des joueurs
+        PLAYER_FEEDBACK: "player/feedback",          // Base topic pour feedback (sera personnalisé)
+        PLAYER_INPUT: "player/input",                // Base topic pour input (sera personnalisé)
+        PLAYER_TIMEOUT: "player/timeout",            // Base topic pour timeout (sera personnalisé)
         // Lobby/session topics
         LOBBY_SESSION_JOIN: "lobby/session/join",
         LOBBY_SESSION_JOIN_RESPONSE: "lobby/session/join/response",
