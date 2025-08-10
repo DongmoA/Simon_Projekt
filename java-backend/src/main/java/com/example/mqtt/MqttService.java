@@ -201,10 +201,22 @@ public class MqttService {
         publishMessage(MqttTopics.AUTH_LOGIN_RESPONSE, response, MqttQoS.AT_LEAST_ONCE);
         logger.info("[AUTH] Published login response: {}", response.encode());
     }
+    
+    public void publishAuthLoginResponseToController(JsonObject response, String controllerId) {
+        String personalizedTopic = MqttTopics.AUTH_LOGIN_RESPONSE + "/" + controllerId;
+        publishMessage(personalizedTopic, response, MqttQoS.AT_LEAST_ONCE);
+        logger.info("[AUTH] Published personalized login response to {}: {}", personalizedTopic, response.encode());
+    }
 
     public void publishAuthRegisterResponse(JsonObject response) {
         publishMessage(MqttTopics.AUTH_REGISTER_RESPONSE, response, MqttQoS.AT_LEAST_ONCE);
         logger.info("[AUTH] Published register response: {}", response.encode());
+    }
+    
+    public void publishAuthRegisterResponseToController(JsonObject response, String controllerId) {
+        String personalizedTopic = MqttTopics.AUTH_REGISTER_RESPONSE + "/" + controllerId;
+        publishMessage(personalizedTopic, response, MqttQoS.AT_LEAST_ONCE);
+        logger.info("[AUTH] Published personalized register response to {}: {}", personalizedTopic, response.encode());
     }
 
     // Lobby/session responses
@@ -212,10 +224,24 @@ public class MqttService {
         publishMessage(MqttTopics.LOBBY_SESSION_JOIN_RESPONSE, response, MqttQoS.AT_LEAST_ONCE);
         logger.info("[LOBBY] Published join response: {}", response.encode());
     }
+    
+    public void publishLobbyJoinResponseToController(JsonObject response, String controllerId) {
+        String personalizedTopic = MqttTopics.LOBBY_SESSION_JOIN_RESPONSE + "/" + controllerId;
+        publishMessage(personalizedTopic, response, MqttQoS.AT_LEAST_ONCE);
+        logger.info("[LOBBY] Published personalized join response to {}: {}", personalizedTopic, response.encode());
+    }
+    
     public void publishLobbyReadyResponse(JsonObject response) {
         publishMessage(MqttTopics.LOBBY_SESSION_READY_RESPONSE, response, MqttQoS.AT_LEAST_ONCE);
         logger.info("[LOBBY] Published ready response: {}", response.encode());
     }
+    
+    public void publishLobbyReadyResponseToController(JsonObject response, String controllerId) {
+        String personalizedTopic = MqttTopics.LOBBY_SESSION_READY_RESPONSE + "/" + controllerId;
+        publishMessage(personalizedTopic, response, MqttQoS.AT_LEAST_ONCE);
+        logger.info("[LOBBY] Published personalized ready response to {}: {}", personalizedTopic, response.encode());
+    }
+    
     public void publishLobbyResetResponse(JsonObject response) {
         publishMessage(MqttTopics.LOBBY_SESSION_RESET_RESPONSE, response, MqttQoS.AT_LEAST_ONCE);
         logger.info("📡 Lobby reset response published: {}", response.encode());
@@ -224,6 +250,12 @@ public class MqttService {
     public void publishLobbyLeaveResponse(JsonObject response) {
         publishMessage(MqttTopics.LOBBY_SESSION_LEAVE_RESPONSE, response, MqttQoS.AT_LEAST_ONCE);
         logger.info("📡 Lobby leave response published: {}", response.encode());
+    }
+    
+    public void publishLobbyLeaveResponseToController(JsonObject response, String controllerId) {
+        String personalizedTopic = MqttTopics.LOBBY_SESSION_LEAVE_RESPONSE + "/" + controllerId;
+        publishMessage(personalizedTopic, response, MqttQoS.AT_LEAST_ONCE);
+        logger.info("[LOBBY] Published personalized leave response to {}: {}", personalizedTopic, response.encode());
     }
 
     public void publishLobbySessionUpdate(JsonObject session) {

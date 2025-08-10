@@ -133,6 +133,63 @@ public class DatabaseClient {
     }
 
     /**
+     * Link a controller to a player in the controllers table
+     */
+    public static Future<Boolean> linkControllerToPlayer(String controllerId, int playerId) {
+        Promise<Boolean> promise = Promise.promise();
+        
+        String sql = "INSERT INTO controllers (controller_id, player_id) VALUES (?, ?) " +
+                    "ON DUPLICATE KEY UPDATE player_id = VALUES(player_id)";
+        
+        getInstance().preparedQuery(sql)
+            .execute(Tuple.of(controllerId, playerId))
+            .onSuccess(rows -> {
+                boolean linked = rows.rowCount() > 0;
+                promise.complete(linked);
+                
+                if (linked) {
+                    logger.info("Controller {} linked successfully to player ID: {}", controllerId, playerId);
+                } else {
+                    logger.warn("Failed to link controller {} to player ID: {}", controllerId, playerId);
+                }
+            })
+            .onFailure(err -> {
+                logger.error("Database error linking controller to player: {}", err.getMessage());
+                promise.fail(err);
+            });
+        
+        return promise.future();
+    }
+
+    /**
+     * Remove a controller from the controllers table
+     */
+    public static Future<Boolean> removeController(String controllerId) {
+        Promise<Boolean> promise = Promise.promise();
+        
+        String sql = "DELETE FROM controllers WHERE controller_id = ?";
+        
+        getInstance().preparedQuery(sql)
+            .execute(Tuple.of(controllerId))
+            .onSuccess(rows -> {
+                boolean removed = rows.rowCount() > 0;
+                promise.complete(removed);
+                
+                if (removed) {
+                    logger.info("Controller {} removed successfully", controllerId);
+                } else {
+                    logger.warn("Controller {} not found for removal", controllerId);
+                }
+            })
+            .onFailure(err -> {
+                logger.error("Database error removing controller: {}", err.getMessage());
+                promise.fail(err);
+            });
+        
+        return promise.future();
+    }
+
+    /**
      * Get the Player Profile
      */
     public static Future<JsonObject> getPlayerProfile(int playerId) {

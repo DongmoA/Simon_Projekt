@@ -35,23 +35,49 @@ window.MQTT_CONFIG = {
     // Topics d'authentification
     AUTH_TOPICS: {
         LOGIN_REQUEST: "auth/login/request",
-        LOGIN_RESPONSE: "auth/login/response",
+        LOGIN_RESPONSE: "auth/login/response", // Base topic, will be personalized
         REGISTER_REQUEST: "auth/register/request",
-        REGISTER_RESPONSE: "auth/register/response",
+        REGISTER_RESPONSE: "auth/register/response", // Base topic, will be personalized
         LOGOUT: "auth/logout"
+    },
+    
+    // Lobby topics
+    LOBBY_TOPICS: {
+        JOIN_REQUEST: "lobby/session/join",
+        JOIN_RESPONSE: "lobby/session/join/response", // Base topic, will be personalized
+        READY_REQUEST: "lobby/session/ready",
+        READY_RESPONSE: "lobby/session/ready/response", // Base topic, will be personalized
+        LEAVE_REQUEST: "lobby/session/leave",
+        LEAVE_RESPONSE: "lobby/session/leave/response" // Base topic, will be personalized
     }
 };
 
 // Fonction utilitaire pour construire un topic complet
-function buildTopic(topicName) {
+function buildTopic(topicName, controllerId = null) {
+    let baseTopic = null;
+    
     if (window.MQTT_CONFIG.TOPICS[topicName]) {
-        return window.MQTT_CONFIG.TOPIC_PREFIX + window.MQTT_CONFIG.TOPICS[topicName];
+        baseTopic = window.MQTT_CONFIG.TOPICS[topicName];
     } else if (window.MQTT_CONFIG.AUTH_TOPICS[topicName]) {
-        return window.MQTT_CONFIG.TOPIC_PREFIX + window.MQTT_CONFIG.AUTH_TOPICS[topicName];
+        baseTopic = window.MQTT_CONFIG.AUTH_TOPICS[topicName];
+    } else if (window.MQTT_CONFIG.LOBBY_TOPICS[topicName]) {
+        baseTopic = window.MQTT_CONFIG.LOBBY_TOPICS[topicName];
     } else {
         console.error('Topic inconnu:', topicName);
         return null;
     }
+    
+    // For response topics, append controller ID for personalization
+    if (controllerId && (topicName.includes('RESPONSE') || topicName.includes('_RESPONSE'))) {
+        return window.MQTT_CONFIG.TOPIC_PREFIX + baseTopic + '/' + controllerId;
+    }
+    
+    return window.MQTT_CONFIG.TOPIC_PREFIX + baseTopic;
+}
+
+// Fonction pour construire un topic de réponse personnalisé
+function buildPersonalizedResponseTopic(baseResponseTopic, controllerId) {
+    return window.MQTT_CONFIG.TOPIC_PREFIX + baseResponseTopic + '/' + controllerId;
 }
 
 // Fonction utilitaire pour obtenir l'URL de connexion WebSocket

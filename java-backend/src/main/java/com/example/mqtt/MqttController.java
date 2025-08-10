@@ -409,17 +409,18 @@ public class MqttController {
 
     private void handleAuthLoginRequest(JsonObject data) {
         String requestId = data.getString("requestId", "");
+        String controllerId = data.getString("controllerId", "");
         String username = data.getString("username");
         String password = data.getString("password");
 
-        logger.info("[AUTH] Login request received for user: {}", username);
+        logger.info("[AUTH] Login request received for user: {} from controller: {}", username, controllerId);
 
-        if (username == null || password == null) {
+        if (username == null || password == null || controllerId.isEmpty()) {
             JsonObject resp = new JsonObject()
                 .put("success", false)
-                .put("message", "Missing username or password")
+                .put("message", "Missing username, password, or controller ID")
                 .put("requestId", requestId);
-            mqttService.publishAuthLoginResponse(resp);
+            mqttService.publishAuthLoginResponseToController(resp, controllerId);
             return;
         }
 
@@ -427,20 +428,38 @@ public class MqttController {
         PlayerService.getInstance().authenticateUser(username, password)
             .onSuccess(playerData -> {
                 if (playerData != null) {
-                    JsonObject resp = new JsonObject()
-                        .put("success", true)
-                        .put("userData", new JsonObject()
-                            .put("playerId", playerData.getInteger("playerId"))
-                            .put("username", playerData.getString("username", username))
-                            .put("avatar", playerData.getInteger("avatarId", 1)))
-                        .put("requestId", requestId);
-                    mqttService.publishAuthLoginResponse(resp);
+                    int playerId = playerData.getInteger("playerId");
+                    
+                    // Link controller to player in database
+                    PlayerService.getInstance().linkControllerToPlayer(controllerId, playerId)
+                        .onSuccess(linked -> {
+                            JsonObject resp = new JsonObject()
+                                .put("success", true)
+                                .put("userData", new JsonObject()
+                                    .put("playerId", playerId)
+                                    .put("username", playerData.getString("username", username))
+                                    .put("avatar", playerData.getInteger("avatarId", 1)))
+                                .put("requestId", requestId);
+                            mqttService.publishAuthLoginResponseToController(resp, controllerId);
+                            logger.info("[AUTH] Controller {} linked to player {}", controllerId, playerId);
+                        })
+                        .onFailure(err -> {
+                            logger.warn("[AUTH] Failed to link controller to player, but login successful: {}", err.getMessage());
+                            JsonObject resp = new JsonObject()
+                                .put("success", true)
+                                .put("userData", new JsonObject()
+                                    .put("playerId", playerId)
+                                    .put("username", playerData.getString("username", username))
+                                    .put("avatar", playerData.getInteger("avatarId", 1)))
+                                .put("requestId", requestId);
+                            mqttService.publishAuthLoginResponseToController(resp, controllerId);
+                        });
                 } else {
                     JsonObject resp = new JsonObject()
                         .put("success", false)
                         .put("message", "Invalid username or password")
                         .put("requestId", requestId);
-                    mqttService.publishAuthLoginResponse(resp);
+                    mqttService.publishAuthLoginResponseToController(resp, controllerId);
                 }
             })
             .onFailure(err -> {
@@ -448,7 +467,7 @@ public class MqttController {
                     .put("success", false)
                     .put("message", "Login failed: " + err.getMessage())
                     .put("requestId", requestId);
-                mqttService.publishAuthLoginResponse(resp);
+                mqttService.publishAuthLoginResponseToController(resp, controllerId);
             });
     }
 

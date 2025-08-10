@@ -224,18 +224,26 @@ class MqttService {
             this.subscribe(topic);
         });
         
-        // Subscribe to authentication and lobby response topics
-        const authTopics = [
-            'LOGIN_RESPONSE',
-            'REGISTER_RESPONSE',
-            'LOBBY_SESSION_JOIN_RESPONSE',
-            'LOBBY_SESSION_LEAVE_RESPONSE',
-            'LOBBY_SESSION_READY_RESPONSE'
-        ];
-        
-        authTopics.forEach(topic => {
-            this.subscribe(topic);
-        });
+        // Subscribe to authentication and lobby response topics with controller ID
+        if (window.controllerId) {
+            const personalizedTopics = [
+                buildPersonalizedResponseTopic('auth/login/response', window.controllerId),
+                buildPersonalizedResponseTopic('auth/register/response', window.controllerId),
+                buildPersonalizedResponseTopic('lobby/session/join/response', window.controllerId),
+                buildPersonalizedResponseTopic('lobby/session/leave/response', window.controllerId),
+                buildPersonalizedResponseTopic('lobby/session/ready/response', window.controllerId)
+            ];
+            
+            personalizedTopics.forEach(fullTopic => {
+                this.client.subscribe(fullTopic, { qos: 1 }, (error) => {
+                    if (error) {
+                        console.error(`❌ Error subscribing to ${fullTopic}:`, error);
+                    } else {
+                        console.log(`📡 Subscribed to personalized topic: ${fullTopic}`);
+                    }
+                });
+            });
+        }
     }
 
     // Set callback for connection status

@@ -10,6 +10,16 @@ CREATE TABLE IF NOT EXISTS Players (
     password VARCHAR(255) NOT NULL,
     avatar INT DEFAULT NULL
 );
+
+-- Table : Controllers - Links controllers to players (1 controller = 1 player, 1 player = multiple controllers)
+CREATE TABLE IF NOT EXISTS controllers (
+    controller_id VARCHAR(255) PRIMARY KEY,
+    player_id INT NOT NULL,
+    CONSTRAINT fk_controllers_player 
+        FOREIGN KEY (player_id) REFERENCES Players(PID) 
+        ON DELETE CASCADE ON UPDATE CASCADE
+);
+
 -- Table : Lobby
 CREATE TABLE Lobby (
     Lobby_id INT(11) NOT NULL AUTO_INCREMENT,

@@ -147,6 +147,44 @@ public class PlayerService {
             });
     }
 
+    /**
+     * Link controller to player
+     */
+    public Future<Boolean> linkControllerToPlayer(String controllerId, int playerId) {
+        logger.info("Linking controller {} to player {}", controllerId, playerId);
+        
+        return DatabaseClient.linkControllerToPlayer(controllerId, playerId)
+            .onSuccess(result -> {
+                if (result) {
+                    logger.info("Controller {} linked successfully to player: {}", controllerId, playerId);
+                } else {
+                    logger.warn("Controller linking failed for controller {} and player {}", controllerId, playerId);
+                }
+            })
+            .onFailure(error -> {
+                logger.error("Error linking controller {} to player {}: {}", controllerId, playerId, error.getMessage());
+            });
+    }
+
+    /**
+     * Remove controller from player
+     */
+    public Future<Boolean> removeController(String controllerId) {
+        logger.info("Removing controller: {}", controllerId);
+        
+        return DatabaseClient.removeController(controllerId)
+            .onSuccess(result -> {
+                if (result) {
+                    logger.info("Controller {} removed successfully", controllerId);
+                } else {
+                    logger.warn("Controller removal failed for controller {} - not found", controllerId);
+                }
+            })
+            .onFailure(error -> {
+                logger.error("Error removing controller {}: {}", controllerId, error.getMessage());
+            });
+    }
+
     // ==================== AVATAR MANAGEMENT ====================
 
     /**

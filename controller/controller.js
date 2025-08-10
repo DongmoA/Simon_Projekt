@@ -10,6 +10,10 @@ let currentPlayer = null;
 let selectedAvatarId = null; // Pour le sélecteur d'avatar
 let currentAvatarId = null; // Pour l'avatar actuellement affiché
 
+// Generate unique controller ID for this browser session
+window.controllerId = 'controller_' + Math.random().toString(36).substring(2, 15) + '_' + Date.now().toString(36);
+console.log('[CONTROLLER] Generated unique controller ID:', window.controllerId);
+
 // Éléments DOM
 const quarters = document.querySelectorAll('.simon-quarter');
 const gameMessage = document.getElementById('gameMessage');
@@ -259,6 +263,7 @@ loginSubmitBtn.addEventListener('click', () => {
       const requestId = 'login_' + Date.now();
       const loginData = {
         requestId: requestId,
+        controllerId: window.controllerId,
         username: username,
         password: password,
         timestamp: new Date().toISOString()
@@ -320,6 +325,7 @@ registerSubmitBtn.addEventListener('click', () => {
         const requestId = 'register_' + Date.now();
         const registerData = {
           requestId: requestId,
+          controllerId: window.controllerId,
           username: username,
           password: password,
           timestamp: new Date().toISOString()
@@ -406,6 +412,7 @@ joinSessionBtn.addEventListener('click', () => {
       const requestId = 'leave_' + Date.now();
       const leavePayload = {
         requestId,
+        controllerId: window.controllerId,
         playerId: window.currentPlayerId || null,
         username: currentPlayer.name,
         timestamp: new Date().toISOString()
@@ -438,6 +445,7 @@ joinSessionBtn.addEventListener('click', () => {
     const requestId = 'join_' + Date.now();
     const joinPayload = {
       requestId,
+      controllerId: window.controllerId,
       playerId: window.currentPlayerId || null,
       username: currentPlayer.name,
       avatarId: currentPlayer.avatarId || null,
@@ -474,6 +482,7 @@ readyBtn.addEventListener('click', () => {
       const requestId = 'ready_' + Date.now();
       const readyData = {
         requestId,
+        controllerId: window.controllerId,
         playerId: window.currentPlayerId || null,
         isReady: true,
         timestamp: new Date().toISOString()
@@ -493,6 +502,7 @@ readyBtn.addEventListener('click', () => {
       const requestId = 'ready_' + Date.now();
       const readyData = {
         requestId,
+        controllerId: window.controllerId,
         playerId: window.currentPlayerId || null,
         isReady: false,
         timestamp: new Date().toISOString()
