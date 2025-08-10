@@ -440,6 +440,7 @@ joinSessionBtn.addEventListener('click', () => {
       requestId,
       playerId: window.currentPlayerId || null,
       username: currentPlayer.name,
+      avatarId: currentPlayer.avatarId || null,
       timestamp: new Date().toISOString()
     };
     console.log('[LOBBY] Publishing MQTT join request:', joinPayload);

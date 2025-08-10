@@ -433,7 +433,8 @@ async function joinSession() {
                 'Access-Control-Allow-Origin': '*'
             },
             body: JSON.stringify({
-                playerId: playerId
+                playerId: playerId,
+                avatar: getCurrentUserAvatar() || 1 // avatar par défaut si absent
             })
         });
 
@@ -1696,7 +1697,6 @@ async function loadUserData() {
     
     if (playerId) {
         try {
-            const profileUrl = `${CONFIG.BACKEND_URL}${CONFIG.API_ENDPOINTS.getProfile}/${playerId}`;
             console.log('📡 Chargement du profil:', profileUrl);
             
             const response = await fetch(profileUrl, {

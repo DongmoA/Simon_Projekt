@@ -396,6 +396,8 @@ public class MqttController {
     private void handleLobbyJoinRequest(JsonObject data) {
         String requestId = data.getString("requestId", "");
         Integer playerId = data.getInteger("playerId");
+        String username = data.getString("username");
+        Integer avatarId = data.getInteger("avatarId");
 
         if (playerId == null || playerId <= 0) {
             JsonObject resp = new JsonObject()
@@ -406,11 +408,11 @@ public class MqttController {
             return;
         }
 
-        logger.info("[LOBBY] Join request for playerId: {}", playerId);
+        logger.info("[LOBBY] Join request for playerId: {} with avatarId: {}", playerId, avatarId);
 
         // Delegate to HTTP service's state manager via direct call
         GameStateManager gsm = GameStateManager.getInstance(vertx);
-        gsm.joinSession(playerId)
+        gsm.joinSessionWithAvatar(playerId, username, avatarId)
             .onSuccess(sessionInfo -> {
                 JsonObject resp = new JsonObject()
                     .put("success", true)

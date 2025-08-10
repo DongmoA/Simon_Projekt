@@ -174,6 +174,12 @@ document.addEventListener('DOMContentLoaded', function() {
 window.handleLobbySessionUpdate = function(session) {
     try {
         // session shape from backend: { sessionId, state, playerCount, players: [{playerId, username, status, score}], ... }
+        
+        // Sauvegarder l'état précédent pour détecter les changements
+        const previousPlayers = [...(gameState.players || [])];
+        const previousActiveCount = gameState.activePlayers || 0;
+        const previousReadyCount = gameState.readyPlayers || 0;
+        
         // Update gameState accordingly
         gameState.sessionActive = session && session.sessionId && session.sessionId !== -1;
         gameState.status = (session && session.state) ? session.state : 'WARTEN';
@@ -191,6 +197,7 @@ window.handleLobbySessionUpdate = function(session) {
                 id: p.playerId,
                 name: p.username,
                 avatar: avatar,
+                avatarId: p.avatarId, // Stocker l'ID de l'avatar pour l'affichage
                 ready: readyFlag, // Seulement true si explicitement "READY" ou "ACTIVE"
                 moves: p.moves || 0,
                 score: p.score || 0,
@@ -207,13 +214,86 @@ window.handleLobbySessionUpdate = function(session) {
         updateDisplay();
         generatePlayersGrid();
 
-        if (session?.lastEvent) {
-            addSystemMessage(`Update: ${session.lastEvent}`);
-        }
+        // Créer des messages informatifs basés sur les changements détectés
+        createInformativeUpdateMessage(session, previousPlayers, previousActiveCount, previousReadyCount);
+        
     } catch (e) {
         console.error('[LOBBY] handleLobbySessionUpdate error', e);
     }
 };
+
+// Fonction pour créer des messages informatifs basés sur les changements
+function createInformativeUpdateMessage(session, previousPlayers, previousActiveCount, previousReadyCount) {
+    if (!session?.lastEvent) return;
+    
+    const currentPlayers = gameState.players.filter(p => p);
+    const currentActiveCount = gameState.activePlayers;
+    const currentReadyCount = gameState.readyPlayers;
+    
+    let message = '';
+    
+    switch (session.lastEvent) {
+        case 'session_created':
+            message = '🎮 Neue Session wurde erstellt!';
+            break;
+            
+        case 'player_joined':
+            // Trouver le nouveau joueur
+            const newPlayer = currentPlayers.find(p => 
+                !previousPlayers.some(prevP => prevP && prevP.id === p.id)
+            );
+            if (newPlayer) {
+                message = `👋 ${newPlayer.name} ist der Session beigetreten!`;
+            } else {
+                message = '👋 Ein neuer Spieler ist der Session beigetreten!';
+            }
+            break;
+            
+        case 'player_left':
+            // Trouver le joueur qui a quitté
+            const leftPlayer = previousPlayers.find(p => 
+                p && !currentPlayers.some(currP => currP && currP.id === p.id)
+            );
+            if (leftPlayer) {
+                message = `👋 ${leftPlayer.name} hat die Session verlassen!`;
+            } else {
+                message = '👋 Ein Spieler hat die Session verlassen!';
+            }
+            break;
+            
+        case 'player_ready':
+            // Trouver le joueur qui est devenu prêt
+            const readyPlayer = currentPlayers.find(p => 
+                p && p.ready && !previousPlayers.some(prevP => prevP && prevP.id === p.id && prevP.ready)
+            );
+            if (readyPlayer) {
+                message = `✅ ${readyPlayer.name} ist bereit!`;
+            } else {
+                message = '✅ Ein Spieler ist bereit!';
+            }
+            break;
+            
+        case 'game_started':
+            message = '🚀 Das Spiel beginnt!';
+            break;
+            
+        case 'game_ended':
+            message = '🏁 Das Spiel ist beendet!';
+            break;
+            
+        default:
+            // Message générique avec plus de contexte si possible
+            if (session.lastEvent.includes('player')) {
+                message = `📊 Session Update: ${session.lastEvent}`;
+            } else {
+                message = `📊 ${session.lastEvent}`;
+            }
+    }
+    
+    if (message) {
+        addSystemMessage(message);
+    }
+}
 
 function avatarFromId(id) {
     const map = ['🎮','🕹️','👾','🤖','👤','🧠','⚡','🔥','⭐'];
@@ -356,8 +436,20 @@ function createOccupiedSlotHTML(player) {
     const statusText = player.ready ? 'Bereit' : 'Warten';
     const eliminatedClass = player.connected === false ? 'eliminated' : '';
     
+    // Déterminer l'affichage de l'avatar
+    let avatarHTML = '';
+    if (player.avatarId && typeof player.avatarId === 'number' && player.avatarId >= 1 && player.avatarId <= 9) {
+        // Afficher l'image de l'avatar depuis le backend
+        const hostname = window.location.hostname;
+        const backendUrl = `http://${hostname}:8080`;
+        avatarHTML = `<img src="${backendUrl}/api/avatars/${player.avatarId}" alt="Avatar ${player.avatarId}" class="player-avatar-image">`;
+    } else {
+        // Fallback vers l'emoji si pas d'avatar ID
+        avatarHTML = `<div class="player-avatar-emoji">${player.avatar}</div>`;
+    }
+    
     return `
-        <div class="player-avatar-slot ${eliminatedClass}">${player.avatar}</div>
+        <div class="player-avatar-slot ${eliminatedClass}">${avatarHTML}</div>
         <div class="player-name-slot ${eliminatedClass}">${player.name}</div>
         <div class="player-stats ${eliminatedClass}">
             <div class="stat-group">
@@ -1367,6 +1459,7 @@ function handlePlayerJoinedNotification(data) {
         id: playerId,
         name: username,
         avatar: avatarFromId(avatarId),
+        avatarId: avatarId, // Stocker l'ID de l'avatar pour l'affichage
         ready: false,
         moves: 0,
         score: 0,

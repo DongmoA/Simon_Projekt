@@ -123,6 +123,25 @@ public class GameStateManager {
     }
 
     /**
+     * Join session with provided avatar (for MQTT requests)
+     */
+    public Future<JsonObject> joinSessionWithAvatar(int playerId, String username, Integer avatarId) {
+        Promise<JsonObject> promise = Promise.promise();
+
+        // Use provided avatar or default to 1
+        int finalAvatarId = (avatarId != null && avatarId > 0) ? avatarId : 1;
+
+        // Require an active session
+        if (currentLobbyId == -1) {
+            promise.fail("No active session. Create a session first");
+            return promise.future();
+        }
+        
+        addPlayerToSession(playerId, username, finalAvatarId, promise);
+        return promise.future();
+    }
+
+    /**
      * Add player to current session
      */
     private void addPlayerToSession(int playerId, String username, int avatarId, Promise<JsonObject> promise) {

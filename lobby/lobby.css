@@ -523,6 +523,31 @@ body.loaded {
     justify-content: center;
     font-size: 32px;
     color: white;
+    overflow: hidden;
+}
+
+/* Styles pour les images d'avatar */
+.player-avatar-image {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 6px;
+    transition: transform 0.2s ease;
+}
+
+.player-avatar-image:hover {
+    transform: scale(1.05);
+}
+
+/* Styles pour les emojis d'avatar (fallback) */
+.player-avatar-emoji {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 32px;
+    color: white;
 }
 
 .player-name-slot {
