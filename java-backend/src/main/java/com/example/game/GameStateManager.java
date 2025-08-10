@@ -144,7 +144,7 @@ public class GameStateManager {
                     // Add to local state
                     PlayerState playerState = new PlayerState(username);
                     playerState.avatarId = avatarId;
-                    playerState.status = PlayerStatus.ACTIVE; // Default waiting
+                    playerState.status = PlayerStatus.WAITING; // Default waiting state
                     playerStates.put(playerId, playerState);
 
                     logger.info("Player {} (ID: {}) joined session {}", username, playerId, currentLobbyId);
@@ -183,8 +183,7 @@ public class GameStateManager {
         }
 
         // Update status
-        playerState.status = isReady ? PlayerStatus.ACTIVE : PlayerStatus.ACTIVE; // Using ACTIVE as ready indicator
-        // Note: You might want to add a "ready" field to PlayerState class
+        playerState.status = isReady ? PlayerStatus.READY : PlayerStatus.WAITING;
 
         String username = playerState.username;
         logger.info("Player {} (ID: {}) status updated to: {}", username, playerId, isReady ? "READY" : "WAITING");
@@ -308,9 +307,11 @@ public class GameStateManager {
      */
     private boolean canStartGame() {
         int playerCount = playerStates.size();
-        // For simplicity, assume all players in session are ready
-        // You might want to add a ready field to track this properly
-        return playerCount >= MIN_PLAYERS && gameState == GameState.WAITING;
+        // Check if all players are ready
+        long readyPlayers = playerStates.values().stream()
+            .filter(player -> player.status == PlayerStatus.READY)
+            .count();
+        return playerCount >= MIN_PLAYERS && readyPlayers == playerCount && gameState == GameState.WAITING;
     }
 
     /**
