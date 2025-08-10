@@ -322,15 +322,15 @@ public class GameStateManager {
     }
 
     /**
-     * Check if game can start
+     * Check if game can start countdown - requires at least 2 ready players
      */
     private boolean canStartGame() {
         int playerCount = playerStates.size();
-        // Check if all players are ready
+        // Check if at least 2 players are ready (not all players)
         long readyPlayers = playerStates.values().stream()
             .filter(player -> player.status == PlayerStatus.READY)
             .count();
-        return playerCount >= MIN_PLAYERS && readyPlayers == playerCount && gameState == GameState.WAITING;
+        return playerCount >= MIN_PLAYERS && readyPlayers >= MIN_PLAYERS && gameState == GameState.WAITING;
     }
 
     /**

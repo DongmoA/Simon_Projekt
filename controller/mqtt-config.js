@@ -19,7 +19,8 @@ window.MQTT_CONFIG = {
         PLAYER_JOIN: "simon/player/join",
         PLAYER_LEAVE: "simon/player/leave",
         PLAYER_READY: "simon/player/ready",
-        GAME_STATUS: "simon/game/status",
+        GAME_STATUS: "game/status",
+        GAME_TIMER: "game/timer",
         // Lobby/session topics
         LOBBY_SESSION_JOIN: "lobby/session/join",
         LOBBY_SESSION_JOIN_RESPONSE: "lobby/session/join/response",

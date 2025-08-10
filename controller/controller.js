@@ -546,6 +546,96 @@ setInterval(() => {
   }
 }, 1000);
 
+// ========== GAME TIMER AND STATUS HANDLERS ==========
+
+function handleGameTimer(data) {
+    console.log('[GAME] Timer update received:', data);
+    
+    if (data.type === 'countdown' && typeof data.seconds === 'number') {
+        const seconds = data.seconds;
+        
+        if (seconds > 0) {
+            // Afficher le message de countdown avec urgence
+            showMessage(
+                `🎮 Spiel startet in ${seconds}s!`,
+                'Nicht bereite Spieler: Bitte "Bereit" klicken!',
+                1000, // Durée courte car le message se met à jour chaque seconde
+                'info'
+            );
+            
+            // Mettre à jour le statut du joueur
+            if (isLoggedIn && joinSessionBtn.textContent === 'Session verlassen') {
+                if (isReady) {
+                    updatePlayerStatus(`Bereit - Start in ${seconds}s`);
+                } else {
+                    updatePlayerStatus(`⚠️ NICHT BEREIT - ${seconds}s`);
+                }
+            }
+        } else if (seconds === 0) {
+            // Le jeu démarre maintenant
+            showMessage(
+                '🚀 Spiel gestartet!',
+                'Das Simon-Spiel hat begonnen!',
+                3000,
+                'success'
+            );
+            
+            if (isLoggedIn && joinSessionBtn.textContent === 'Session verlassen') {
+                updatePlayerStatus('Spiel läuft');
+                gameState = 'playing';
+            }
+        }
+    }
+}
+
+function handleGameStatus(data) {
+    console.log('[GAME] Status update received:', data);
+    
+    if (data.state) {
+        switch (data.state) {
+            case 'COUNTDOWN':
+                // Countdown commencé - message d'avertissement persistant
+                showMessage(
+                    '⏰ Countdown gestartet!',
+                    'Das Spiel startet bald. Stelle sicher, dass du bereit bist!',
+                    5000,
+                    'info'
+                );
+                break;
+                
+            case 'PLAYING':
+                // Jeu démarré
+                showMessage(
+                    '🎮 Spiel aktiv!',
+                    'Das Simon-Spiel ist jetzt in Gange!',
+                    3000,
+                    'success'
+                );
+                gameState = 'playing';
+                
+                if (isLoggedIn && joinSessionBtn.textContent === 'Session verlassen') {
+                    updatePlayerStatus('Spiel läuft');
+                }
+                break;
+                
+            case 'WAITING':
+                // Retour à l'attente (countdown annulé)
+                showMessage(
+                    '⏸️ Countdown abgebrochen',
+                    'Nicht genügend bereite Spieler. Warten auf mehr Spieler...',
+                    3000,
+                    'info'
+                );
+                gameState = 'waiting';
+                
+                if (isLoggedIn && joinSessionBtn.textContent === 'Session verlassen') {
+                    updatePlayerStatus(isReady ? 'Bereit' : 'Wartend');
+                }
+                break;
+        }
+    }
+}
+
 // ========== AUTHENTICATION HANDLERS ==========
 
 function handleLoginResponse(data) {
@@ -657,6 +747,10 @@ function initializeMqtt() {
                 handleLoginResponse(data);
             } else if (topic.includes('auth/register/response')) {
                 handleRegisterResponse(data);
+            } else if (topic.includes('game/timer')) {
+                handleGameTimer(data);
+            } else if (topic.includes('game/status')) {
+                handleGameStatus(data);
             } else if (topic.includes('lobby/session/join/response')) {
                 if (data.success && data.session) {
                     updatePlayerStatus('Wartend');

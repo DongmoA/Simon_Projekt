@@ -215,6 +215,7 @@ class MqttService {
     subscribeToBaseTopics() {
         const baseTopics = [
             'GAME_STATUS',
+            'GAME_TIMER',
             'PLAYER_JOIN',
             'PLAYER_LEAVE'
         ];

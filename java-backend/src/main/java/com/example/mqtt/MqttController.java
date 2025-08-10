@@ -140,6 +140,67 @@ public class MqttController {
             }
         });
 
+        // ========== COUNTDOWN EVENTS ==========
+        
+        // Mirror countdown started event to MQTT game status (COUNTDOWN state)
+        eventBus.consumer("session.countdown.started", msg -> {
+            try {
+                JsonObject data = (JsonObject) msg.body();
+                String sessionId = data.getString("sessionId", "");
+                int playerCount = data.getInteger("playerCount", 0);
+                
+                // Publish game status change to COUNTDOWN
+                mqttService.publishGameStatus(sessionId, "COUNTDOWN", playerCount, playerCount, 0);
+                logger.info("[COUNTDOWN] Game status COUNTDOWN published for session {}", sessionId);
+            } catch (Exception e) {
+                logger.error("[COUNTDOWN] Failed to publish countdown started: {}", e.getMessage());
+            }
+        });
+
+        // Mirror countdown timer events to MQTT game timer
+        eventBus.consumer("session.countdown", msg -> {
+            try {
+                JsonObject data = (JsonObject) msg.body();
+                String sessionId = data.getString("sessionId", "");
+                int seconds = data.getInteger("seconds", 0);
+                
+                // Publish countdown timer to controllers
+                mqttService.publishGameTimer(sessionId, seconds, "countdown");
+                logger.debug("[COUNTDOWN] Timer update published: {}s remaining", seconds);
+            } catch (Exception e) {
+                logger.error("[COUNTDOWN] Failed to publish countdown timer: {}", e.getMessage());
+            }
+        });
+
+        // Mirror countdown cancelled event
+        eventBus.consumer("session.countdown.cancelled", msg -> {
+            try {
+                JsonObject data = (JsonObject) msg.body();
+                String sessionId = data.getString("sessionId", "");
+                
+                // Publish game status back to WAITING
+                mqttService.publishGameStatus(sessionId, "WAITING", 0, 0, 0);
+                logger.info("[COUNTDOWN] Countdown cancelled, status back to WAITING for session {}", sessionId);
+            } catch (Exception e) {
+                logger.error("[COUNTDOWN] Failed to publish countdown cancelled: {}", e.getMessage());
+            }
+        });
+
+        // Mirror game started event
+        eventBus.consumer("session.game.started", msg -> {
+            try {
+                JsonObject data = (JsonObject) msg.body();
+                String sessionId = data.getString("sessionId", "");
+                int playerCount = data.getInteger("playerCount", 0);
+                
+                // Publish game status to PLAYING
+                mqttService.publishGameStatus(sessionId, "PLAYING", playerCount, playerCount, 1);
+                logger.info("[GAME] Game started, status PLAYING published for session {}", sessionId);
+            } catch (Exception e) {
+                logger.error("[GAME] Failed to publish game started: {}", e.getMessage());
+            }
+        });
+
         // Mirror specific player events to MQTT
         eventBus.consumer("session.player.left", msg -> {
             try {
