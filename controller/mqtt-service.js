@@ -228,6 +228,7 @@ class MqttService {
             'LOGIN_RESPONSE',
             'REGISTER_RESPONSE',
             'LOBBY_SESSION_JOIN_RESPONSE',
+            'LOBBY_SESSION_LEAVE_RESPONSE',
             'LOBBY_SESSION_READY_RESPONSE'
         ];
         

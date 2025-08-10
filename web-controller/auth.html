@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simon Game - Authentifizierung</title>
+    <link rel="stylesheet" href="auth.css">
+</head>
+<body>
+    <div class="container">
+        <div class="auth-container">
+            <div class="logo">
+                <h1>🎮 Simon Game</h1>
+                <p>Web Controller Authentifizierung</p>
+            </div>
+
+            <!-- Login Form -->
+            <div class="form-container" id="loginForm">
+                <h2>Anmelden</h2>
+                <form id="loginFormElement">
+                    <div class="input-wrapper">
+                        <input type="text" id="loginUsername" required>
+                        <label for="loginUsername">Benutzername</label>
+                    </div>
+                    
+                    <div class="input-wrapper">
+                        <input type="password" id="loginPassword" required>
+                        <label for="loginPassword">Passwort</label>
+                        <span class="eye-icon" onclick="togglePassword('loginPassword')">👁️</span>
+                    </div>
+                    
+                    <div class="checkbox-wrapper">
+                        <input type="checkbox" id="rememberMe">
+                        <label for="rememberMe">Angemeldet bleiben</label>
+                    </div>
+                    
+                    <button type="submit" class="auth-btn login-btn">
+                        <span class="btn-text">Anmelden</span>
+                        <div class="btn-loader"></div>
+                    </button>
+                </form>
+                
+                <div class="form-footer">
+                    <p>Noch kein Konto? <a href="#" onclick="showRegisterForm()">Registrieren</a></p>
+                </div>
+            </div>
+
+            <!-- Register Form -->
+            <div class="form-container hidden" id="registerForm">
+                <h2>Registrieren</h2>
+                <form id="registerFormElement">
+                    <div class="input-wrapper">
+                        <input type="text" id="registerUsername" required>
+                        <label for="registerUsername">Benutzername</label>
+                        <div class="input-hint" id="usernameHint"></div>
+                    </div>
+                    
+                    <div class="input-wrapper">
+                        <input type="password" id="registerPassword" required>
+                        <label for="registerPassword">Passwort</label>
+                        <span class="eye-icon" onclick="togglePassword('registerPassword')">👁️</span>
+                        <div class="input-hint" id="passwordHint"></div>
+                    </div>
+                    
+                    <div class="input-wrapper">
+                        <input type="password" id="confirmPassword" required>
+                        <label for="confirmPassword">Passwort bestätigen</label>
+                        <div class="input-hint" id="passwordMatchHint"></div>
+                    </div>
+                    
+                    <button type="submit" class="auth-btn register-btn" disabled>
+                        <span class="btn-text">Registrieren</span>
+                        <div class="btn-loader"></div>
+                    </button>
+                </form>
+                
+                <div class="form-footer">
+                    <p>Bereits ein Konto? <a href="#" onclick="showLoginForm()">Anmelden</a></p>
+                </div>
+            </div>
+
+            <!-- Messages -->
+            <div class="message-container">
+                <div class="error-message" id="errorMessage">
+                    <span class="error-text"></span>
+                </div>
+                <div class="success-message" id="successMessage">
+                    <span class="success-text"></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="env.js"></script>
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    <script src="auth.js"></script>
+</body>
+</html>
+

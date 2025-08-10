@@ -23,6 +23,8 @@ window.MQTT_CONFIG = {
         // Lobby/session topics
         LOBBY_SESSION_JOIN: "lobby/session/join",
         LOBBY_SESSION_JOIN_RESPONSE: "lobby/session/join/response",
+        LOBBY_SESSION_LEAVE: "lobby/session/leave",
+        LOBBY_SESSION_LEAVE_RESPONSE: "lobby/session/leave/response",
         LOBBY_SESSION_READY: "lobby/session/ready",
         LOBBY_SESSION_READY_RESPONSE: "lobby/session/ready/response",
         LOBBY_SESSION_RESET: "lobby/session/reset",

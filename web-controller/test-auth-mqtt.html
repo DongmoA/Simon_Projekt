@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test MQTT Authentication</title>
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .test-section {
+            background: white;
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .form-group {
+            margin: 15px 0;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        input {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        button {
+            background: #4CAF50;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover {
+            background: #45a049;
+        }
+        button:disabled {
+            background: #cccccc;
+            cursor: not-allowed;
+        }
+        .log {
+            background: #f8f8f8;
+            border: 1px solid #ddd;
+            padding: 15px;
+            border-radius: 4px;
+            max-height: 300px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 12px;
+        }
+        .success { color: #4CAF50; }
+        .error { color: #f44336; }
+        .info { color: #2196F3; }
+    </style>
+</head>
+<body>
+    <h1>Test MQTT Authentication</h1>
+    
+    <div class="test-section">
+        <h2>Configuration MQTT</h2>
+        <div class="form-group">
+            <label>Broker URL:</label>
+            <input type="text" id="brokerUrl" value="iti-mqtt.mni.thm.de" placeholder="MQTT Broker URL">
+        </div>
+        <div class="form-group">
+            <label>Port:</label>
+            <input type="text" id="brokerPort" value="9001" placeholder="MQTT Broker Port">
+        </div>
+        <div class="form-group">
+            <label>Username:</label>
+            <input type="text" id="username" value="group-53" placeholder="MQTT Username">
+        </div>
+        <div class="form-group">
+            <label>Password:</label>
+            <input type="password" id="password" value="X4k#sL8yNp1D" placeholder="MQTT Password">
+        </div>
+        <div class="form-group">
+            <label>Message Prefix:</label>
+            <input type="text" id="messagePrefix" value="group-53/" placeholder="MQTT Message Prefix">
+        </div>
+        <button onclick="testConnection()">Test MQTT Connection</button>
+    </div>
+    
+    <div class="test-section">
+        <h2>Test Authentication</h2>
+        <div class="form-group">
+            <label>Controller ID:</label>
+            <input type="text" id="controllerId" value="test-controller-001" placeholder="Controller ID">
+        </div>
+        <div class="form-group">
+            <label>Login Username:</label>
+            <input type="text" id="loginUsername" placeholder="Username to login">
+        </div>
+        <div class="form-group">
+            <label>Login Password:</label>
+            <input type="password" id="loginPassword" placeholder="Password to login">
+        </div>
+        <button onclick="testLogin()">Test Login</button>
+        <button onclick="testRegister()">Test Register</button>
+    </div>
+    
+    <div class="test-section">
+        <h2>Test Game Actions</h2>
+        <button onclick="testButtonPress('green')">Test Green Button</button>
+        <button onclick="testButtonPress('red')">Test Red Button</button>
+        <button onclick="testButtonPress('yellow')">Test Yellow Button</button>
+        <button onclick="testButtonPress('blue')">Test Blue Button</button>
+        <button onclick="testGameStart()">Test Game Start</button>
+    </div>
+    
+    <div class="test-section">
+        <h2>Logs</h2>
+        <div id="log" class="log"></div>
+        <button onclick="clearLog()">Clear Log</button>
+    </div>
+
+    <script>
+        let mqttClient = null;
+        let controllerId = null;
+        
+        function log(message, type = 'info') {
+            const logDiv = document.getElementById('log');
+            const timestamp = new Date().toLocaleTimeString();
+            const logEntry = document.createElement('div');
+            logEntry.className = type;
+            logEntry.textContent = `[${timestamp}] ${message}`;
+            logDiv.appendChild(logEntry);
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+        
+        function clearLog() {
+            document.getElementById('log').innerHTML = '';
+        }
+        
+        function testConnection() {
+            const brokerUrl = document.getElementById('brokerUrl').value;
+            const brokerPort = document.getElementById('brokerPort').value;
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            
+            log(`Testing connection to ${brokerUrl}:${brokerPort}`, 'info');
+            
+            try {
+                mqttClient = mqtt.connect(`ws://${brokerUrl}:${brokerPort}`, {
+                    username: username,
+                    password: password,
+                    clientId: `test-client-${Date.now()}`
+                });
+                
+                mqttClient.on('connect', () => {
+                    log('✅ Connected to MQTT broker', 'success');
+                });
+                
+                mqttClient.on('error', (error) => {
+                    log(`❌ MQTT Error: ${error.message}`, 'error');
+                });
+                
+                mqttClient.on('close', () => {
+                    log('🔌 MQTT connection closed', 'info');
+                });
+                
+            } catch (error) {
+                log(`❌ Connection failed: ${error.message}`, 'error');
+            }
+        }
+        
+        function testLogin() {
+            if (!mqttClient) {
+                log('❌ Please connect to MQTT broker first', 'error');
+                return;
+            }
+            
+            controllerId = document.getElementById('controllerId').value;
+            const username = document.getElementById('loginUsername').value;
+            const password = document.getElementById('loginPassword').value;
+            const prefix = document.getElementById('messagePrefix').value;
+            
+            if (!username || !password) {
+                log('❌ Please enter username and password', 'error');
+                return;
+            }
+            
+            log(`🔑 Testing login for user: ${username}`, 'info');
+            
+            // Subscribe to response topic
+            const responseTopic = `${prefix}auth/response/${controllerId}`;
+            mqttClient.subscribe(responseTopic, (err) => {
+                if (err) {
+                    log(`❌ Subscribe error: ${err.message}`, 'error');
+                } else {
+                    log(`📡 Subscribed to: ${responseTopic}`, 'info');
+                }
+            });
+            
+            // Handle response
+            mqttClient.on('message', (topic, message) => {
+                if (topic === responseTopic) {
+                    try {
+                        const response = JSON.parse(message.toString());
+                        log(`📥 Login response: ${JSON.stringify(response, null, 2)}`, 'info');
+                        
+                        if (response.success) {
+                            log('✅ Login successful!', 'success');
+                        } else {
+                            log(`❌ Login failed: ${response.message}`, 'error');
+                        }
+                    } catch (error) {
+                        log(`❌ Error parsing response: ${error.message}`, 'error');
+                    }
+                }
+            });
+            
+            // Send login request
+            const loginTopic = `${prefix}auth/login`;
+            const loginMessage = JSON.stringify({
+                username: username,
+                password: password,
+                controllerId: controllerId,
+                timestamp: Date.now()
+            });
+            
+            mqttClient.publish(loginTopic, loginMessage, (err) => {
+                if (err) {
+                    log(`❌ Publish error: ${err.message}`, 'error');
+                } else {
+                    log(`📤 Login request sent to: ${loginTopic}`, 'info');
+                }
+            });
+        }
+        
+        function testRegister() {
+            if (!mqttClient) {
+                log('❌ Please connect to MQTT broker first', 'error');
+                return;
+            }
+            
+            controllerId = document.getElementById('controllerId').value;
+            const username = document.getElementById('loginUsername').value;
+            const password = document.getElementById('loginPassword').value;
+            const prefix = document.getElementById('messagePrefix').value;
+            
+            if (!username || !password) {
+                log('❌ Please enter username and password', 'error');
+                return;
+            }
+            
+            log(`📝 Testing registration for user: ${username}`, 'info');
+            
+            // Subscribe to response topic
+            const responseTopic = `${prefix}auth/response/${controllerId}`;
+            mqttClient.subscribe(responseTopic, (err) => {
+                if (err) {
+                    log(`❌ Subscribe error: ${err.message}`, 'error');
+                } else {
+                    log(`📡 Subscribed to: ${responseTopic}`, 'info');
+                }
+            });
+            
+            // Handle response
+            mqttClient.on('message', (topic, message) => {
+                if (topic === responseTopic) {
+                    try {
+                        const response = JSON.parse(message.toString());
+                        log(`📥 Register response: ${JSON.stringify(response, null, 2)}`, 'info');
+                        
+                        if (response.success) {
+                            log('✅ Registration successful!', 'success');
+                        } else {
+                            log(`❌ Registration failed: ${response.message}`, 'error');
+                        }
+                    } catch (error) {
+                        log(`❌ Error parsing response: ${error.message}`, 'error');
+                    }
+                }
+            });
+            
+            // Send register request
+            const registerTopic = `${prefix}auth/register`;
+            const registerMessage = JSON.stringify({
+                username: username,
+                password: password,
+                controllerId: controllerId,
+                timestamp: Date.now()
+            });
+            
+            mqttClient.publish(registerTopic, registerMessage, (err) => {
+                if (err) {
+                    log(`❌ Publish error: ${err.message}`, 'error');
+                } else {
+                    log(`📤 Register request sent to: ${registerTopic}`, 'info');
+                }
+            });
+        }
+        
+        function testButtonPress(color) {
+            if (!mqttClient || !controllerId) {
+                log('❌ Please connect to MQTT broker and set controller ID first', 'error');
+                return;
+            }
+            
+            const prefix = document.getElementById('messagePrefix').value;
+            const actionTopic = `${prefix}game/action`;
+            const actionMessage = JSON.stringify({
+                controllerId: controllerId,
+                action: 'button_press',
+                data: { color: color },
+                timestamp: Date.now()
+            });
+            
+            mqttClient.publish(actionTopic, actionMessage, (err) => {
+                if (err) {
+                    log(`❌ Publish error: ${err.message}`, 'error');
+                } else {
+                    log(`📤 Button press sent: ${color}`, 'success');
+                }
+            });
+        }
+        
+        function testGameStart() {
+            if (!mqttClient || !controllerId) {
+                log('❌ Please connect to MQTT broker and set controller ID first', 'error');
+                return;
+            }
+            
+            const prefix = document.getElementById('messagePrefix').value;
+            const actionTopic = `${prefix}game/action`;
+            const actionMessage = JSON.stringify({
+                controllerId: controllerId,
+                action: 'game_start',
+                data: {},
+                timestamp: Date.now()
+            });
+            
+            mqttClient.publish(actionTopic, actionMessage, (err) => {
+                if (err) {
+                    log(`❌ Publish error: ${err.message}`, 'error');
+                } else {
+                    log(`📤 Game start sent`, 'success');
+                }
+            });
+        }
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            log('🚀 MQTT Authentication Test Tool loaded', 'info');
+            log('1. First test the MQTT connection', 'info');
+            log('2. Then test authentication with valid credentials', 'info');
+            log('3. Finally test game actions', 'info');
+        });
+    </script>
+</body>
+</html>
+

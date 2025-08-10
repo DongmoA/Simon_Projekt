@@ -154,7 +154,7 @@ function loginPlayer(username, level = 1, avatar = null) {
   // Mettre à jour aussi le panneau de contrôle
   document.getElementById('playerName').textContent = currentPlayer.name;
   document.getElementById('playerStatus').textContent = 'Angemeldet';
-  document.getElementById('playerStatus').className = 'player-status ready';
+  document.getElementById('playerStatus').className = 'player-status angemeldet';
   
   updateConnectionBadge(true);
   hideLogin();
@@ -348,10 +348,45 @@ quarters.forEach(quarter => {
 // Gestion des boutons de contrôle
 joinSessionBtn.addEventListener('click', () => {
   if (!isLoggedIn) {
-    showMessage('Nicht angemeldet', 'Bitte melde dich zuerst an!', 2000);
+    showMessage('Nicht angemeldet', 'Bitte melde dich zuerst an!', 2000, 'info');
     return;
   }
   
+  // Vérifier si le joueur est déjà dans une session
+  if (joinSessionBtn.textContent === 'Session verlassen') {
+    // Déconnexion de session
+    showMessage('Session verlassen', 'Verlasse die Session...', 2000, 'info');
+    updatePlayerStatus('Session verlassen');
+    
+    if (window.mqttService.getConnectionStatus()) {
+      const requestId = 'leave_' + Date.now();
+      const leavePayload = {
+        requestId,
+        playerId: window.currentPlayerId || null,
+        username: currentPlayer.name,
+        timestamp: new Date().toISOString()
+      };
+      console.log('[LOBBY] Publishing MQTT leave request:', leavePayload);
+      window.mqttService.publish('LOBBY_SESSION_LEAVE', leavePayload);
+      window.pendingLeaveRequest = requestId;
+    } else {
+      showMessage('MQTT Fehler', 'Keine Verbindung zur THM!', 2000, 'error');
+    }
+    
+    // Remettre le bouton à l'état initial
+    joinSessionBtn.textContent = 'Session Beitreten';
+    joinSessionBtn.classList.remove('danger');
+    
+    // Remettre le bouton ready à l'état initial
+    isReady = false;
+    readyBtn.textContent = 'Bereit';
+    readyBtn.classList.remove('danger');
+    updatePlayerStatus('Angemeldet');
+    
+    return;
+  }
+  
+  // Connexion à une session
   showMessage('Session beitreten', 'Suche nach verfügbaren Sessions...', 2000, 'info');
   updatePlayerStatus('Suche Session');
   
@@ -373,7 +408,13 @@ joinSessionBtn.addEventListener('click', () => {
 
 readyBtn.addEventListener('click', () => {
   if (!isLoggedIn) {
-    showMessage('Nicht angemeldet', 'Bitte melde dich zuerst an!', 2000);
+    showMessage('Nicht angemeldet', 'Bitte melde dich zuerst an!', 2000, 'info');
+    return;
+  }
+  
+  // Vérifier si le joueur est dans une session
+  if (joinSessionBtn.textContent !== 'Session verlassen') {
+    showMessage('Keine Session', 'Tritt zuerst einer Session bei!', 2000, 'info');
     return;
   }
   
@@ -400,7 +441,7 @@ readyBtn.addEventListener('click', () => {
   } else {
     readyBtn.textContent = 'Bereit';
     readyBtn.classList.remove('danger');
-    updatePlayerStatus('Nicht bereit');
+    updatePlayerStatus('Wartend');
     
     // Publier l'état "non prêt" via MQTT
     if (window.mqttService.getConnectionStatus()) {
@@ -484,6 +525,15 @@ function handleLoginResponse(data) {
         if (data.userData && typeof data.userData.playerId === 'number') {
             window.currentPlayerId = data.userData.playerId;
         }
+        
+        // S'assurer que les boutons sont dans leur état initial
+        joinSessionBtn.textContent = 'Session Beitreten';
+        joinSessionBtn.classList.remove('danger');
+        readyBtn.textContent = 'Bereit';
+        readyBtn.classList.remove('danger');
+        isReady = false;
+        updatePlayerStatus('Angemeldet');
+        
         showMessage('Angemeldet!', `Willkommen ${username}!`, 2000);
         
         // Nettoyer la demande en attente
@@ -545,39 +595,47 @@ function initializeMqtt() {
         console.log('MQTT Status changed:', connected);
     });
 
-            window.mqttService.onMessage((topic, message) => {
-            console.log('MQTT message received:', topic, message);
+    window.mqttService.onMessage((topic, message) => {
+        console.log('MQTT message received:', topic, message);
+        
+        try {
+            const data = JSON.parse(message);
             
-            try {
-                const data = JSON.parse(message);
-                
-                // Traitement des réponses d'authentification
-                if (topic.includes('auth/login/response')) {
-                    handleLoginResponse(data);
-                } else if (topic.includes('auth/register/response')) {
-                    handleRegisterResponse(data);
-                } else if (topic.includes('lobby/session/join/response')) {
-                    if (data.success && data.session) {
-                        updatePlayerStatus('Session gefunden');
-                        joinSessionBtn.textContent = 'Session verlassen';
-                        joinSessionBtn.classList.add('danger');
-                        showMessage('Session', 'Erfolgreich beigetreten', 1500, 'success');
-                    } else {
-                        const msg = (data && (data.message || data.error)) ? (data.message || data.error) : 'Session beitreten fehlgeschlagen';
-                        showMessage('Fehler', msg, 2500, 'error');
-                    }
-                } else if (topic.includes('lobby/session/ready/response')) {
-                    if (data.success && data.session) {
-                        // nothing else for now
-                    } else {
-                        const msg = (data && (data.message || data.error)) ? (data.message || data.error) : 'Ready fehlgeschlagen';
-                        showMessage('Fehler', msg, 2500, 'error');
-                    }
+            // Traitement des réponses d'authentification
+            if (topic.includes('auth/login/response')) {
+                handleLoginResponse(data);
+            } else if (topic.includes('auth/register/response')) {
+                handleRegisterResponse(data);
+            } else if (topic.includes('lobby/session/join/response')) {
+                if (data.success && data.session) {
+                    updatePlayerStatus('Wartend');
+                    joinSessionBtn.textContent = 'Session verlassen';
+                    joinSessionBtn.classList.add('danger');
+                    showMessage('Session', 'Erfolgreich beigetreten', 1500, 'success');
+                } else {
+                    const msg = (data && (data.message || data.error)) ? (data.message || data.error) : 'Session beitreten fehlgeschlagen';
+                    showMessage('Fehler', msg, 2500, 'error');
                 }
-            } catch (error) {
-                console.error('Error parsing MQTT message:', error);
+            } else if (topic.includes('lobby/session/leave/response')) {
+                if (data.success) {
+                    showMessage('Session verlassen', 'Erfolgreich die Session verlassen', 1500, 'success');
+                    // Le bouton est déjà remis à l'état initial dans le click handler
+                } else {
+                    const msg = (data && (data.message || data.error)) ? (data.message || data.error) : 'Session verlassen fehlgeschlagen';
+                    showMessage('Fehler', msg, 2500, 'error');
+                }
+            } else if (topic.includes('lobby/session/ready/response')) {
+                if (data.success && data.session) {
+                    // nothing else for now
+                } else {
+                    const msg = (data && (data.message || data.error)) ? (data.message || data.error) : 'Ready fehlgeschlagen';
+                    showMessage('Fehler', msg, 2500, 'error');
+                }
             }
-        });
+        } catch (error) {
+            console.error('Error parsing MQTT message:', error);
+        }
+    });
 
     // Tenter la connexion MQTT
     window.mqttService.connect()

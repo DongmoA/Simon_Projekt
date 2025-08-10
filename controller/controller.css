@@ -693,10 +693,33 @@ body::before {
 
 .player-status.ready {
     color: var(--simon-green);
+    text-shadow: 0 0 5px var(--simon-green);
 }
 
 .player-status.waiting {
     color: var(--simon-yellow);
+    text-shadow: 0 0 5px var(--simon-yellow);
+}
+
+.player-status.wartend {
+    color: var(--simon-blue);
+    text-shadow: 0 0 5px var(--simon-blue);
+}
+
+.player-status.angemeldet {
+    color: var(--simon-green);
+    text-shadow: 0 0 5px var(--simon-green);
+}
+
+.player-status.suche-session {
+    color: var(--simon-yellow);
+    text-shadow: 0 0 5px var(--simon-yellow);
+    animation: pulse 1s ease-in-out infinite;
+}
+
+.player-status.bereit {
+    color: var(--simon-green);
+    text-shadow: 0 0 5px var(--simon-green);
 }
 
 /* Messages de jeu */

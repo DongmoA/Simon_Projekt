@@ -250,6 +250,28 @@ public class GameStateManager {
     }
 
     /**
+     * Player leaves session (alias for removePlayer for clarity)
+     */
+    public Future<JsonObject> leaveSession(int playerId) {
+        Promise<JsonObject> promise = Promise.promise();
+
+        removePlayer(playerId)
+            .onSuccess(removed -> {
+                if (removed) {
+                    JsonObject sessionInfo = getSessionInfo();
+                    promise.complete(sessionInfo);
+                } else {
+                    promise.fail("Player not found in session");
+                }
+            })
+            .onFailure(error -> {
+                promise.fail(error);
+            });
+
+        return promise.future();
+    }
+
+    /**
      * Get current session information
      */
     public JsonObject getSessionInfo() {

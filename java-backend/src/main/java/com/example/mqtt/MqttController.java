@@ -140,6 +140,34 @@ public class MqttController {
             }
         });
 
+        // Mirror specific player events to MQTT
+        eventBus.consumer("session.player.left", msg -> {
+            try {
+                JsonObject data = (JsonObject) msg.body();
+                mqttService.publishPlayerLeftNotification(data);
+            } catch (Exception e) {
+                logger.error("[LOBBY] Failed to mirror player left event: {}", e.getMessage());
+            }
+        });
+
+        eventBus.consumer("session.player.joined", msg -> {
+            try {
+                JsonObject data = (JsonObject) msg.body();
+                mqttService.publishPlayerJoinedNotification(data);
+            } catch (Exception e) {
+                logger.error("[LOBBY] Failed to mirror player joined event: {}", e.getMessage());
+            }
+        });
+
+        eventBus.consumer("session.player.ready", msg -> {
+            try {
+                JsonObject data = (JsonObject) msg.body();
+                mqttService.publishPlayerReadyNotification(data);
+            } catch (Exception e) {
+                logger.error("[LOBBY] Failed to mirror player ready event: {}", e.getMessage());
+            }
+        });
+
         eventBus.consumer("simon.player.feedback", msg -> {
             JsonObject data = (JsonObject) msg.body();
             mqttService.publishPlayerFeedback(
@@ -235,6 +263,13 @@ public class MqttController {
                 } catch (Exception e) {
                     logger.error("[LOBBY] Failed to parse ready request: {}", e.getMessage());
                 }
+            } else if (topic.equals(MqttTopics.LOBBY_SESSION_LEAVE)) {
+                try {
+                    JsonObject data = payload.toJsonObject();
+                    handleLobbyLeaveRequest(data);
+                } catch (Exception e) {
+                    logger.error("[LOBBY] Failed to parse leave request: {}", e.getMessage());
+                }
             } else if (topic.equals(MqttTopics.LOBBY_SESSION_RESET)) {
                 try {
                     JsonObject data = payload.toJsonObject();
@@ -272,6 +307,7 @@ public class MqttController {
         // Lobby/session topics
         subscriptions.put(MqttTopics.LOBBY_SESSION_JOIN, 1);
         subscriptions.put(MqttTopics.LOBBY_SESSION_READY, 1);
+        subscriptions.put(MqttTopics.LOBBY_SESSION_LEAVE, 1);
         subscriptions.put(MqttTopics.LOBBY_SESSION_RESET, 1);
 
         // Auth topics
@@ -422,6 +458,39 @@ public class MqttController {
                     .put("message", err.getMessage())
                     .put("requestId", requestId);
                 mqttService.publishLobbyReadyResponse(resp);
+            });
+    }
+
+    private void handleLobbyLeaveRequest(JsonObject data) {
+        String requestId = data.getString("requestId", "");
+        Integer playerId = data.getInteger("playerId");
+
+        if (playerId == null || playerId <= 0) {
+            JsonObject resp = new JsonObject()
+                .put("success", false)
+                .put("message", "Invalid or missing playerId")
+                .put("requestId", requestId);
+            mqttService.publishLobbyLeaveResponse(resp);
+            return;
+        }
+
+        logger.info("[LOBBY] Leave request for playerId: {}", playerId);
+
+        GameStateManager gsm = GameStateManager.getInstance(vertx);
+        gsm.leaveSession(playerId)
+            .onSuccess(sessionInfo -> {
+                JsonObject resp = new JsonObject()
+                    .put("success", true)
+                    .put("session", sessionInfo)
+                    .put("requestId", requestId);
+                mqttService.publishLobbyLeaveResponse(resp);
+            })
+            .onFailure(err -> {
+                JsonObject resp = new JsonObject()
+                    .put("success", false)
+                    .put("message", err.getMessage())
+                    .put("requestId", requestId);
+                mqttService.publishLobbyLeaveResponse(resp);
             });
     }
 

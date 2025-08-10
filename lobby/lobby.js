@@ -22,6 +22,135 @@ let playerJoinSimulation = null;
 let gameSimulation = null;
 
 // ========================================
+// SERVICE MQTT POUR NOTIFICATIONS TEMPS RÉEL
+// ========================================
+
+class LobbyMqttService {
+    constructor() {
+        this.client = null;
+        this.isConnected = false;
+        this.messageCallback = null;
+        this.connectionStatusCallback = null;
+    }
+
+    connect() {
+        if (this.client && this.isConnected) {
+            console.log('MQTT already connected');
+            return Promise.resolve(true);
+        }
+
+        return new Promise((resolve, reject) => {
+            try {
+                // Create MQTT client over WebSocket
+                this.client = mqtt.connect(`ws://${window.ENV.MQTT_BROKER_URL}:${window.ENV.MQTT_BROKER_PORT}`, {
+                    username: window.ENV.MQTT_USERNAME,
+                    password: window.ENV.MQTT_PASSWORD,
+                    clientId: `simon-lobby-${Date.now()}`,
+                    clean: true,
+                    reconnectPeriod: 5000,
+                    connectTimeout: 30000
+                });
+
+                // Connection events
+                this.client.on('connect', () => {
+                    console.log('✅ Lobby connected to THM MQTT broker');
+                    this.isConnected = true;
+                    
+                    if (this.connectionStatusCallback) {
+                        this.connectionStatusCallback(true);
+                    }
+                    
+                    // Subscribe to lobby topics
+                    this.subscribeToLobbyTopics();
+                    
+                    resolve(true);
+                });
+
+                this.client.on('error', (error) => {
+                    console.error('❌ Lobby MQTT error:', error);
+                    this.isConnected = false;
+                    
+                    if (this.connectionStatusCallback) {
+                        this.connectionStatusCallback(false);
+                    }
+                    
+                    reject(error);
+                });
+
+                this.client.on('close', () => {
+                    console.log('🔌 Lobby disconnected from MQTT broker');
+                    this.isConnected = false;
+                    
+                    if (this.connectionStatusCallback) {
+                        this.connectionStatusCallback(false);
+                    }
+                });
+
+                this.client.on('message', (topic, message) => {
+                    console.log(`📨 Lobby MQTT message received on ${topic}:`, message.toString());
+                    
+                    if (this.messageCallback) {
+                        this.messageCallback(topic, message.toString());
+                    }
+                });
+
+                this.client.on('reconnect', () => {
+                    console.log('🔄 Lobby reconnecting to MQTT...');
+                });
+
+            } catch (error) {
+                console.error('❌ Failed to create MQTT client:', error);
+                reject(error);
+            }
+        });
+    }
+
+    subscribeToLobbyTopics() {
+        if (!this.client || !this.isConnected) return;
+
+        const topics = [
+            `${window.ENV.MQTT_MESSAGE_PREFIX}lobby/session/update`,
+            `${window.ENV.MQTT_MESSAGE_PREFIX}lobby/session/player_left`,
+            `${window.ENV.MQTT_MESSAGE_PREFIX}lobby/session/player_joined`,
+            `${window.ENV.MQTT_MESSAGE_PREFIX}lobby/session/player_ready`
+        ];
+
+        topics.forEach(topic => {
+            this.client.subscribe(topic, (err) => {
+                if (err) {
+                    console.error(`❌ Failed to subscribe to ${topic}:`, err);
+                } else {
+                    console.log(`📥 Subscribed to: ${topic}`);
+                }
+            });
+        });
+    }
+
+    disconnect() {
+        if (this.client) {
+            this.client.end();
+            this.client = null;
+            this.isConnected = false;
+        }
+    }
+
+    onMessage(callback) {
+        this.messageCallback = callback;
+    }
+
+    onConnectionStatusChange(callback) {
+        this.connectionStatusCallback = callback;
+    }
+
+    getConnectionStatus() {
+        return this.isConnected;
+    }
+}
+
+// Instance globale du service MQTT
+window.lobbyMqttService = new LobbyMqttService();
+
+// ========================================
 // INITIALISATION
 // ========================================
 
@@ -55,16 +184,18 @@ window.handleLobbySessionUpdate = function(session) {
         let active = 0; let ready = 0;
         players.forEach((p, idx) => {
             if (!p) return;
-            const readyFlag = String(p.status || '').toUpperCase().includes('ACTIVE');
+            // Les joueurs commencent avec l'état "waiting" (false) au lieu de "ready" (true)
+            const readyFlag = String(p.status || '').toUpperCase().includes('READY') || String(p.status || '').toUpperCase().includes('ACTIVE');
             const avatar = typeof p.avatarId === 'number' ? avatarFromId(p.avatarId) : '🎮';
             gameState.players[idx] = {
                 id: p.playerId,
                 name: p.username,
                 avatar: avatar,
-                ready: readyFlag,
+                ready: readyFlag, // Seulement true si explicitement "READY" ou "ACTIVE"
                 moves: p.moves || 0,
                 score: p.score || 0,
-                connected: true
+                connected: true,
+                controllerId: p.controllerId || null
             };
             active++;
             if (readyFlag) ready++;
@@ -98,8 +229,55 @@ function initializeLobby() {
     updateDisplay();
     generatePlayersGrid();
     
+    // Initialiser le service MQTT pour les notifications temps réel
+    initializeMqttService();
+    
     // Message de bienvenue
     console.log('🕹️ Simon Arcade Lobby initialisiert');
+}
+
+function initializeMqttService() {
+    // Configurer les callbacks MQTT
+    window.lobbyMqttService.onConnectionStatusChange((connected) => {
+        console.log('Lobby MQTT Status changed:', connected);
+        if (connected) {
+            addSystemMessage('MQTT Verbunden - Empfange Echtzeit-Updates');
+        } else {
+            addSystemMessage('MQTT Getrennt - Keine Echtzeit-Updates');
+        }
+    });
+
+    window.lobbyMqttService.onMessage((topic, message) => {
+        console.log('Lobby MQTT message received:', topic, message);
+        
+        try {
+            const data = JSON.parse(message);
+            
+            // Traitement des messages de session
+            if (topic.includes('lobby/session/update')) {
+                handleLobbySessionUpdate(data);
+            } else if (topic.includes('lobby/session/player_left')) {
+                handlePlayerLeftNotification(data);
+            } else if (topic.includes('lobby/session/player_joined')) {
+                handlePlayerJoinedNotification(data);
+            } else if (topic.includes('lobby/session/player_ready')) {
+                handlePlayerReadyNotification(data);
+            }
+        } catch (error) {
+            console.error('Error parsing MQTT message:', error);
+        }
+    });
+
+    // Tenter la connexion MQTT
+    window.lobbyMqttService.connect()
+        .then(() => {
+            console.log('Lobby MQTT connected successfully');
+            addSystemMessage('MQTT Verbunden - Empfange Echtzeit-Updates');
+        })
+        .catch((error) => {
+            console.error('Lobby MQTT connection error:', error);
+            addSystemMessage('MQTT Fehler - Keine Echtzeit-Updates');
+        });
 }
 
 function setupEventListeners() {
@@ -860,15 +1038,16 @@ function addPlayer(playerData) {
         return false;
     }
     
-    // Créer le joueur
+    // Créer le joueur avec l'état "waiting" par défaut (pas "ready")
     const player = {
         id: Date.now(),
         name: playerData.name || `Spieler-${slotIndex + 1}`,
         avatar: playerData.avatar || '🎮',
-        ready: false,
+        ready: false, // Commencer avec "waiting" (false) au lieu de "ready" (true)
         moves: 0,
         score: 0,
-        connected: true
+        connected: true,
+        controllerId: playerData.controllerId || null // Ajouter l'ID du contrôleur
     };
     
     // Ajouter le joueur
@@ -879,10 +1058,10 @@ function addPlayer(playerData) {
     updateDisplay();
     generatePlayersGrid();
     
-    // Message
-    addSystemMessage(`${player.name} ist der Session beigetreten`);
+    // Message - indiquer que le joueur est en attente
+    addSystemMessage(`${player.name} ist der Session beigetreten (wartet auf Bereitschaft)`);
     
-    console.log(`✅ Joueur ajouté:`, player);
+    console.log(`✅ Joueur ajouté avec état "waiting":`, player);
     return true;
 }
 
@@ -1144,6 +1323,105 @@ if (window.location.hostname === 'localhost' || window.location.hostname === '12
 }
 
 // ========================================
+// GESTION DES NOTIFICATIONS MQTT
+// ========================================
+
+function handlePlayerLeftNotification(data) {
+    const playerId = data.playerId;
+    const username = data.username;
+    
+    console.log(`📤 Joueur a quitté la session: ${username} (ID: ${playerId})`);
+    
+    // Supprimer le joueur de la liste locale
+    const playerIndex = gameState.players.findIndex(p => p && p.id === playerId);
+    if (playerIndex !== -1) {
+        const player = gameState.players[playerIndex];
+        gameState.players[playerIndex] = null;
+        gameState.activePlayers--;
+        
+        // Mettre à jour le compteur de joueurs prêts si nécessaire
+        if (player.ready) {
+            gameState.readyPlayers--;
+        }
+        
+        // Mettre à jour l'affichage
+        updateDisplay();
+        generatePlayersGrid();
+        
+        // Ajouter un message système
+        addSystemMessage(`${username} hat die Session verlassen`);
+        
+        console.log(`❌ Joueur supprimé du lobby: ${username}`);
+    }
+}
+
+function handlePlayerJoinedNotification(data) {
+    const playerId = data.playerId;
+    const username = data.username;
+    const avatarId = data.avatarId;
+    
+    console.log(`📥 Nouveau joueur dans la session: ${username} (ID: ${playerId})`);
+    
+    // Ajouter le joueur à la liste locale
+    const playerData = {
+        id: playerId,
+        name: username,
+        avatar: avatarFromId(avatarId),
+        ready: false,
+        moves: 0,
+        score: 0,
+        connected: true,
+        controllerId: null
+    };
+    
+    // Trouver un slot vide
+    const emptySlotIndex = gameState.players.findIndex(p => !p);
+    if (emptySlotIndex !== -1) {
+        gameState.players[emptySlotIndex] = playerData;
+        gameState.activePlayers++;
+        
+        // Mettre à jour l'affichage
+        updateDisplay();
+        generatePlayersGrid();
+        
+        // Ajouter un message système
+        addSystemMessage(`${username} ist der Session beigetreten`);
+        
+        console.log(`✅ Joueur ajouté au lobby: ${username}`);
+    }
+}
+
+function handlePlayerReadyNotification(data) {
+    const playerId = data.playerId;
+    const isReady = data.isReady;
+    
+    console.log(`🎯 Joueur change de statut: ID ${playerId}, Ready: ${isReady}`);
+    
+    // Mettre à jour le statut du joueur
+    const player = gameState.players.find(p => p && p.id === playerId);
+    if (player) {
+        const wasReady = player.ready;
+        player.ready = isReady;
+        
+        // Mettre à jour le compteur de joueurs prêts
+        if (isReady && !wasReady) {
+            gameState.readyPlayers++;
+        } else if (!isReady && wasReady) {
+            gameState.readyPlayers--;
+        }
+        
+        // Mettre à jour l'affichage
+        updateDisplay();
+        generatePlayersGrid();
+        
+        const statusText = isReady ? 'bereit' : 'nicht bereit';
+        addSystemMessage(`${player.name} ist ${statusText}`);
+        
+        console.log(`✅ Statut du joueur mis à jour: ${player.name} - Ready: ${isReady}`);
+    }
+}
+
+// ========================================
 // GESTION DES CONTRÔLEURS (À IMPLÉMENTER)
 // ========================================
 
@@ -1154,7 +1432,8 @@ function handleControllerConnection(controllerData) {
     
     const playerData = {
         name: controllerData.name || `web-${controllerData.id.slice(-6)}`,
-        avatar: controllerData.avatar || '🎮'
+        avatar: controllerData.avatar || '🎮',
+        controllerId: controllerData.id // Passer l'ID du contrôleur
     };
     
     return addPlayer(playerData);
@@ -1164,8 +1443,26 @@ function handleControllerDisconnection(controllerId) {
     // Fonction appelée quand un contrôleur se déconnecte
     const player = gameState.players.find(p => p && p.controllerId === controllerId);
     if (player) {
-        addSystemMessage(`${player.name} (Controller getrennt)`);
-        return window.SimonLobby.removePlayer(player.id);
+        addSystemMessage(`${player.name} hat die Session verlassen`);
+        
+        // Supprimer le joueur de la liste
+        const playerIndex = gameState.players.findIndex(p => p && p.id === player.id);
+        if (playerIndex !== -1) {
+            gameState.players[playerIndex] = null;
+            gameState.activePlayers--;
+            
+            // Mettre à jour le compteur de joueurs prêts si nécessaire
+            if (player.ready) {
+                gameState.readyPlayers--;
+            }
+            
+            // Mettre à jour l'affichage
+            updateDisplay();
+            generatePlayersGrid();
+            
+            console.log(`❌ Joueur supprimé:`, player.name);
+            return true;
+        }
     }
     return false;
 }

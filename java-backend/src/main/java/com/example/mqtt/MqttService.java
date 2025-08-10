@@ -218,12 +218,32 @@ public class MqttService {
     }
     public void publishLobbyResetResponse(JsonObject response) {
         publishMessage(MqttTopics.LOBBY_SESSION_RESET_RESPONSE, response, MqttQoS.AT_LEAST_ONCE);
-        logger.info("[LOBBY] Published reset response: {}", response.encode());
+        logger.info("📡 Lobby reset response published: {}", response.encode());
+    }
+
+    public void publishLobbyLeaveResponse(JsonObject response) {
+        publishMessage(MqttTopics.LOBBY_SESSION_LEAVE_RESPONSE, response, MqttQoS.AT_LEAST_ONCE);
+        logger.info("📡 Lobby leave response published: {}", response.encode());
     }
 
     public void publishLobbySessionUpdate(JsonObject session) {
         publishMessage(MqttTopics.LOBBY_SESSION_UPDATE, session, MqttQoS.AT_LEAST_ONCE, true);
         logger.debug("[LOBBY] Published session update: {}", session.encode());
+    }
+
+    public void publishPlayerLeftNotification(JsonObject data) {
+        publishMessage(MqttTopics.LOBBY_SESSION_PLAYER_LEFT, data, MqttQoS.AT_LEAST_ONCE);
+        logger.info("[LOBBY] Published player left notification: {}", data.getString("username", "Unknown"));
+    }
+
+    public void publishPlayerJoinedNotification(JsonObject data) {
+        publishMessage(MqttTopics.LOBBY_SESSION_PLAYER_JOINED, data, MqttQoS.AT_LEAST_ONCE);
+        logger.info("[LOBBY] Published player joined notification: {}", data.getString("username", "Unknown"));
+    }
+
+    public void publishPlayerReadyNotification(JsonObject data) {
+        publishMessage(MqttTopics.LOBBY_SESSION_PLAYER_READY, data, MqttQoS.AT_LEAST_ONCE);
+        logger.info("[LOBBY] Published player ready notification: {}", data.getString("username", "Unknown"));
     }
 
     // ========== CONTROL MESSAGING ==========

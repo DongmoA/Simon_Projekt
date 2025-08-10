@@ -46,11 +46,16 @@ public class MqttTopics {
     // ========== LOBBY SESSION TOPICS ==========
     public static final String LOBBY_SESSION_JOIN = BASE_PREFIX + "lobby/session/join";
     public static final String LOBBY_SESSION_JOIN_RESPONSE = BASE_PREFIX + "lobby/session/join/response";
+    public static final String LOBBY_SESSION_LEAVE = BASE_PREFIX + "lobby/session/leave";
+    public static final String LOBBY_SESSION_LEAVE_RESPONSE = BASE_PREFIX + "lobby/session/leave/response";
     public static final String LOBBY_SESSION_READY = BASE_PREFIX + "lobby/session/ready";
     public static final String LOBBY_SESSION_READY_RESPONSE = BASE_PREFIX + "lobby/session/ready/response";
     public static final String LOBBY_SESSION_RESET = BASE_PREFIX + "lobby/session/reset";
     public static final String LOBBY_SESSION_RESET_RESPONSE = BASE_PREFIX + "lobby/session/reset/response";
     public static final String LOBBY_SESSION_UPDATE = BASE_PREFIX + "lobby/session/update";
+    public static final String LOBBY_SESSION_PLAYER_LEFT = BASE_PREFIX + "lobby/session/player_left";
+    public static final String LOBBY_SESSION_PLAYER_JOINED = BASE_PREFIX + "lobby/session/player_joined";
+    public static final String LOBBY_SESSION_PLAYER_READY = BASE_PREFIX + "lobby/session/player_ready";
     
     // ========== HELPER METHODS FOR DYNAMIC TOPICS ==========
     
