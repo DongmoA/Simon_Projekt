@@ -112,7 +112,11 @@ class LobbyMqttService {
             `${window.ENV.MQTT_MESSAGE_PREFIX}lobby/session/update`,
             `${window.ENV.MQTT_MESSAGE_PREFIX}lobby/session/player_left`,
             `${window.ENV.MQTT_MESSAGE_PREFIX}lobby/session/player_joined`,
-            `${window.ENV.MQTT_MESSAGE_PREFIX}lobby/session/player_ready`
+            `${window.ENV.MQTT_MESSAGE_PREFIX}lobby/session/player_ready`,
+            // Nouveaux topics pour les demandes des contrôleurs
+            'LOBBY_SESSION_JOIN',
+            'LOBBY_SESSION_LEAVE',
+            'LOBBY_SESSION_READY'
         ];
 
         topics.forEach(topic => {
@@ -342,6 +346,14 @@ function initializeMqttService() {
                 handlePlayerJoinedNotification(data);
             } else if (topic.includes('lobby/session/player_ready')) {
                 handlePlayerReadyNotification(data);
+            }
+            // Nouveaux handlers pour les demandes des contrôleurs
+            else if (topic === 'LOBBY_SESSION_JOIN') {
+                handleControllerJoinRequest(data);
+            } else if (topic === 'LOBBY_SESSION_LEAVE') {
+                handleControllerLeaveRequest(data);
+            } else if (topic === 'LOBBY_SESSION_READY') {
+                handleControllerReadyRequest(data);
             }
         } catch (error) {
             console.error('Error parsing MQTT message:', error);
@@ -1421,8 +1433,9 @@ if (window.location.hostname === 'localhost' || window.location.hostname === '12
 function handlePlayerLeftNotification(data) {
     const playerId = data.playerId;
     const username = data.username;
+    const controllerId = data.controllerId;
     
-    console.log(`📤 Joueur a quitté la session: ${username} (ID: ${playerId})`);
+    console.log(`📤 Joueur a quitté la session: ${username} (ID: ${playerId}, Controller: ${controllerId})`);
     
     // Supprimer le joueur de la liste locale
     const playerIndex = gameState.players.findIndex(p => p && p.id === playerId);
@@ -1444,6 +1457,17 @@ function handlePlayerLeftNotification(data) {
         addSystemMessage(`${username} hat die Session verlassen`);
         
         console.log(`❌ Joueur supprimé du lobby: ${username}`);
+        
+        // Vérifier s'il reste des joueurs dans la session
+        if (gameState.activePlayers === 0) {
+            addSystemMessage('🏁 Alle Spieler haben die Session verlassen. Session beendet.');
+            // Optionnel : réinitialiser la session
+            // resetSession();
+        } else if (gameState.activePlayers === 1) {
+            addSystemMessage('👤 Nur noch ein Spieler in der Session. Warten auf weitere Spieler...');
+        }
+    } else {
+        console.warn(`⚠️ Joueur non trouvé pour la notification de déconnexion: ID ${playerId}`);
     }
 }
 
@@ -1451,8 +1475,9 @@ function handlePlayerJoinedNotification(data) {
     const playerId = data.playerId;
     const username = data.username;
     const avatarId = data.avatarId;
+    const controllerId = data.controllerId;
     
-    console.log(`📥 Nouveau joueur dans la session: ${username} (ID: ${playerId})`);
+    console.log(`📥 Nouveau joueur dans la session: ${username} (ID: ${playerId}, Controller: ${controllerId})`);
     
     // Ajouter le joueur à la liste locale
     const playerData = {
@@ -1460,11 +1485,11 @@ function handlePlayerJoinedNotification(data) {
         name: username,
         avatar: avatarFromId(avatarId),
         avatarId: avatarId, // Stocker l'ID de l'avatar pour l'affichage
-        ready: false,
+        ready: false, // Les nouveaux joueurs commencent toujours non prêts
         moves: 0,
         score: 0,
         connected: true,
-        controllerId: null
+        controllerId: controllerId // Stocker l'ID du contrôleur
     };
     
     // Trouver un slot vide
@@ -1480,15 +1505,24 @@ function handlePlayerJoinedNotification(data) {
         // Ajouter un message système
         addSystemMessage(`${username} ist der Session beigetreten`);
         
-        console.log(`✅ Joueur ajouté au lobby: ${username}`);
+        console.log(`✅ Joueur ajouté au lobby: ${username} dans le slot ${emptySlotIndex}`);
+        
+        // Vérifier si c'est le premier joueur et afficher un message spécial
+        if (gameState.activePlayers === 1) {
+            addSystemMessage('🎮 Erste Spieler in der Session! Warten auf weitere Spieler...');
+        }
+    } else {
+        console.warn(`⚠️ Aucun slot vide disponible pour le joueur ${username}`);
+        addSystemMessage(`⚠️ Kein freier Slot für ${username} verfügbar`);
     }
 }
 
 function handlePlayerReadyNotification(data) {
     const playerId = data.playerId;
     const isReady = data.isReady;
+    const controllerId = data.controllerId;
     
-    console.log(`🎯 Joueur change de statut: ID ${playerId}, Ready: ${isReady}`);
+    console.log(`🎯 Joueur change de statut: ID ${playerId}, Ready: ${isReady}, Controller: ${controllerId}`);
     
     // Mettre à jour le statut du joueur
     const player = gameState.players.find(p => p && p.id === playerId);
@@ -1511,88 +1545,384 @@ function handlePlayerReadyNotification(data) {
         addSystemMessage(`${player.name} ist ${statusText}`);
         
         console.log(`✅ Statut du joueur mis à jour: ${player.name} - Ready: ${isReady}`);
+        
+        // Vérifier si tous les joueurs sont prêts pour démarrer le jeu
+        if (gameState.activePlayers > 0 && gameState.readyPlayers === gameState.activePlayers) {
+            addSystemMessage('🎮 Alle Spieler sind bereit! Das Spiel kann starten!');
+        }
+    } else {
+        console.warn(`⚠️ Joueur non trouvé pour la notification ready: ID ${playerId}`);
     }
 }
 
 // ========================================
-// GESTION DES CONTRÔLEURS (À IMPLÉMENTER)
+// GESTION DES CONTRÔLEURS
 // ========================================
 
 // Ces fonctions seront connectées à votre système de contrôleurs VPN
 function handleControllerConnection(controllerData) {
     // Fonction appelée quand un contrôleur se connecte
-    addSystemMessage(`Controller ${controllerData.id} verbunden`);
+    addSystemMessage(`🎮 Contrôleur connecté: ${controllerData.controllerId || 'Inconnu'}`);
+    console.log('[LOBBY] Contrôleur connecté:', controllerData);
+}
+
+function handleControllerDisconnection(controllerData) {
+    // Fonction appelée quand un contrôleur se déconnecte
+    addSystemMessage(`🔌 Contrôleur déconnecté: ${controllerData.controllerId || 'Inconnu'}`);
+    console.log('[LOBBY] Contrôleur déconnecté:', controllerData);
+}
+
+// ========================================
+// GESTION DES DEMANDES DES CONTRÔLEURS
+// ========================================
+
+/**
+ * Gère la demande d'un contrôleur de rejoindre une session
+ */
+function handleControllerJoinRequest(data) {
+    console.log('[LOBBY] Controller join request received:', data);
     
-    const playerData = {
-        name: controllerData.name || `web-${controllerData.id.slice(-6)}`,
-        avatar: controllerData.avatar || '🎮',
-        controllerId: controllerData.id // Passer l'ID du contrôleur
+    try {
+        const { requestId, controllerId, playerId, username, avatarId } = data;
+        
+        // Vérifier si une session est active
+        if (!gameState.sessionActive) {
+            // Créer une nouvelle session si aucune n'existe
+            gameState.sessionActive = true;
+            gameState.status = 'WARTEN';
+            addSystemMessage(`🎮 Nouvelle session créée automatiquement pour ${username}`);
+        }
+        
+        // Trouver un slot libre
+        let slotIndex = -1;
+        for (let i = 0; i < gameState.players.length; i++) {
+            if (!gameState.players[i]) {
+                slotIndex = i;
+                break;
+            }
+        }
+        
+        if (slotIndex === -1) {
+            // Aucun slot libre
+            sendJoinResponse(requestId, false, 'Session ist voll');
+            return;
+        }
+        
+        // Ajouter le joueur
+        const playerData = {
+            id: playerId || `player_${Date.now()}`,
+            name: username,
+            avatar: avatarId ? avatarFromId(avatarId) : '🎮',
+            avatarId: avatarId,
+            ready: false,
+            moves: 0,
+            score: 0,
+            connected: true,
+            controllerId: controllerId
+        };
+        
+        gameState.players[slotIndex] = playerData;
+        gameState.activePlayers++;
+        
+        // Mettre à jour l'affichage
+        updateDisplay();
+        
+        // Envoyer la réponse de succès
+        sendJoinResponse(requestId, true, {
+            sessionId: 'session_' + Date.now(),
+            playerId: playerData.id,
+            slotIndex: slotIndex
+        });
+        
+        addSystemMessage(`🎮 ${username} ist der Session beigetreten`);
+        console.log(`[LOBBY] Player ${username} joined session at slot ${slotIndex}`);
+        
+    } catch (error) {
+        console.error('[LOBBY] Error handling controller join request:', error);
+        sendJoinResponse(data.requestId, false, 'Fehler beim Beitreten der Session');
+    }
+}
+
+/**
+ * Gère la demande d'un contrôleur de quitter une session
+ */
+function handleControllerLeaveRequest(data) {
+    console.log('[LOBBY] Controller leave request received:', data);
+    
+    try {
+        const { requestId, controllerId, playerId, username } = data;
+        
+        // Trouver le joueur dans la session
+        let slotIndex = -1;
+        for (let i = 0; i < gameState.players.length; i++) {
+            if (gameState.players[i] && 
+                (gameState.players[i].controllerId === controllerId || 
+                 gameState.players[i].id === playerId)) {
+                slotIndex = i;
+                break;
+            }
+        }
+        
+        if (slotIndex === -1) {
+            // Joueur non trouvé
+            sendLeaveResponse(requestId, false, 'Spieler nicht in der Session gefunden');
+            return;
+        }
+        
+        // Retirer le joueur
+        const player = gameState.players[slotIndex];
+        gameState.players[slotIndex] = null;
+        gameState.activePlayers--;
+        
+        // Si le joueur était prêt, décrémenter le compteur
+        if (player.ready) {
+            gameState.readyPlayers--;
+        }
+        
+        // Vérifier si la session doit être fermée
+        if (gameState.activePlayers === 0) {
+            gameState.sessionActive = false;
+            gameState.status = 'WARTEN';
+            addSystemMessage('🔌 Session beendet - keine Spieler mehr');
+        }
+        
+        // Mettre à jour l'affichage
+        updateDisplay();
+        
+        // Envoyer la réponse de succès
+        sendLeaveResponse(requestId, true);
+        
+        addSystemMessage(`🔌 ${player.name} hat die Session verlassen`);
+        console.log(`[LOBBY] Player ${player.name} left session from slot ${slotIndex}`);
+        
+    } catch (error) {
+        console.error('[LOBBY] Error handling controller leave request:', error);
+        sendLeaveResponse(data.requestId, false, 'Fehler beim Verlassen der Session');
+    }
+}
+
+/**
+ * Gère la demande d'un contrôleur de changer son état ready
+ */
+function handleControllerReadyRequest(data) {
+    console.log('[LOBBY] Controller ready request received:', data);
+    
+    try {
+        const { requestId, controllerId, playerId, ready } = data;
+        
+        // Trouver le joueur dans la session
+        let slotIndex = -1;
+        for (let i = 0; i < gameState.players.length; i++) {
+            if (gameState.players[i] && 
+                (gameState.players[i].controllerId === controllerId || 
+                 gameState.players[i].id === playerId)) {
+                slotIndex = i;
+                break;
+            }
+        }
+        
+        if (slotIndex === -1) {
+            // Joueur non trouvé
+            sendReadyResponse(requestId, false, 'Spieler nicht in der Session gefunden');
+            return;
+        }
+        
+        // Mettre à jour l'état ready
+        const player = gameState.players[slotIndex];
+        const wasReady = player.ready;
+        player.ready = ready;
+        
+        // Mettre à jour le compteur de joueurs prêts
+        if (wasReady && !ready) {
+            gameState.readyPlayers--;
+        } else if (!wasReady && ready) {
+            gameState.readyPlayers++;
+        }
+        
+        // Mettre à jour l'affichage
+        updateDisplay();
+        
+        // Envoyer la réponse de succès
+        sendReadyResponse(requestId, true, {
+            sessionId: 'session_' + Date.now(),
+            playerId: player.id,
+            ready: ready
+        });
+        
+        const statusText = ready ? 'bereit' : 'nicht bereit';
+        addSystemMessage(`🎮 ${player.name} ist ${statusText}`);
+        console.log(`[LOBBY] Player ${player.name} ready status changed to ${ready}`);
+        
+    } catch (error) {
+        console.error('[LOBBY] Error handling controller ready request:', error);
+        sendReadyResponse(data.requestId, false, 'Fehler beim Ändern des Ready-Status');
+    }
+}
+
+// ========================================
+// FONCTIONS D'ENVOI DE RÉPONSES MQTT
+// ========================================
+
+/**
+ * Envoie une réponse de succès/échec pour une demande de rejoindre une session
+ */
+function sendJoinResponse(requestId, success, data) {
+    const response = {
+        requestId: requestId,
+        success: success,
+        timestamp: new Date().toISOString()
     };
     
-    return addPlayer(playerData);
+    if (success && data) {
+        response.session = data;
+    } else if (!success) {
+        response.error = data;
+    }
+    
+    window.lobbyMqttService.client.publish('lobby/session/join/response', JSON.stringify(response));
+    console.log('[LOBBY] Sent join response:', response);
 }
 
-function handleControllerDisconnection(controllerId) {
-    // Fonction appelée quand un contrôleur se déconnecte
-    const player = gameState.players.find(p => p && p.controllerId === controllerId);
-    if (player) {
-        addSystemMessage(`${player.name} hat die Session verlassen`);
-        
-        // Supprimer le joueur de la liste
-        const playerIndex = gameState.players.findIndex(p => p && p.id === player.id);
-        if (playerIndex !== -1) {
-            gameState.players[playerIndex] = null;
-            gameState.activePlayers--;
-            
-            // Mettre à jour le compteur de joueurs prêts si nécessaire
-            if (player.ready) {
-                gameState.readyPlayers--;
-            }
-            
-            // Mettre à jour l'affichage
-            updateDisplay();
-            generatePlayersGrid();
-            
-            console.log(`❌ Joueur supprimé:`, player.name);
-            return true;
-        }
+/**
+ * Envoie une réponse de succès/échec pour une demande de quitter une session
+ */
+function sendLeaveResponse(requestId, success, error = null) {
+    const response = {
+        requestId: requestId,
+        success: success,
+        timestamp: new Date().toISOString()
+    };
+    
+    if (!success && error) {
+        response.error = error;
     }
-    return false;
+    
+    window.lobbyMqttService.client.publish('lobby/session/leave/response', JSON.stringify(response));
+    console.log('[LOBBY] Sent leave response:', response);
 }
 
-function handleControllerReady(controllerId, ready) {
-    // Fonction appelée quand un contrôleur change son statut "prêt"
-    const player = gameState.players.find(p => p && p.controllerId === controllerId);
-    if (player) {
-        return setPlayerReady(player.id, ready);
+/**
+ * Envoie une réponse de succès/échec pour une demande de changement d'état ready
+ */
+function sendReadyResponse(requestId, success, data = null) {
+    const response = {
+        requestId: requestId,
+        success: success,
+        timestamp: new Date().toISOString()
+    };
+    
+    if (success && data) {
+        response.session = data;
+    } else if (!success) {
+        response.error = data;
     }
-    return false;
-}
-
-// Fonction pour mettre à jour les stats d'un joueur pendant le jeu
-function updatePlayerStats(playerId, moves, score) {
-    const player = gameState.players.find(p => p && p.id === playerId);
-    if (player) {
-        player.moves = moves;
-        player.score = score;
-        generatePlayersGrid(); // Mettre à jour l'affichage
-        return true;
-    }
-    return false;
+    
+    window.lobbyMqttService.client.publish('lobby/session/ready/response', JSON.stringify(response));
+    console.log('[LOBBY] Sent ready response:', response);
 }
 
 // ========================================
-// FINALISATION ET EXPORT
+// FONCTIONS UTILITAIRES
 // ========================================
 
-// Ajouter les fonctions pour controllers à l'API
-window.SimonLobby.handleControllerConnection = handleControllerConnection;
-window.SimonLobby.handleControllerDisconnection = handleControllerDisconnection;
-window.SimonLobby.handleControllerReady = handleControllerReady;
-window.SimonLobby.updatePlayerStats = updatePlayerStats;
+/**
+ * Formate un timestamp en format lisible
+ */
+function formatTimestamp(timestamp) {
+    if (!timestamp) return 'N/A';
+    
+    try {
+        const date = new Date(timestamp);
+        return date.toLocaleTimeString('de-DE', {
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit'
+        });
+    } catch (error) {
+        console.warn('Erreur de formatage de timestamp:', error);
+        return 'N/A';
+    }
+}
 
-// Message de fin d'initialisation
-console.log('🎮 Simon Arcade Lobby avec simulation initialisé');
-console.log('📊 Créez une session pour voir la simulation!');
-console.log('🔧 API disponible via window.SimonLobby');
-console.log('🛠️ Fonctions de simulation automatique activées');
+/**
+ * Vérifie si une session peut démarrer
+ */
+function canStartGame() {
+    return gameState.activePlayers >= 2 && gameState.readyPlayers >= 2;
+}
+
+/**
+ * Nettoie les intervalles de simulation
+ */
+function cleanupSimulationIntervals() {
+    simulationIntervals.forEach(interval => {
+        if (interval) clearInterval(interval);
+    });
+    simulationIntervals = [];
+}
+
+/**
+ * Initialise les variables globales
+ */
+function initializeGlobalVariables() {
+    gameState = {
+        activePlayers: 0,
+        readyPlayers: 0,
+        currentRound: 0,
+        status: 'WARTEN',
+        sessionActive: false,
+        players: []
+    };
+    
+    simulationIntervals = [];
+    playerJoinSimulation = null;
+    gameSimulation = null;
+}
+
+// ========================================
+// EXPOSITION DES FONCTIONS DE DEBUG
+// ========================================
+
+// Exposer les fonctions de debug en mode développement
+if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+    window.debugLobby = {
+        addTestPlayers: debugAddTestPlayers,
+        resetSession: resetSession,
+        startSimulation: startPlayerJoinSimulation,
+        gameState: () => gameState,
+        cleanup: cleanupSimulationIntervals
+    };
+    
+    console.log('🛠️ Mode développement activé. Utilisez window.debugLobby pour les tests.');
+}
+
+// ========================================
+// GESTIONNAIRE D'ERREURS GLOBAL
+// ========================================
+
+window.addEventListener('error', function(e) {
+    console.error('❌ Erreur JavaScript:', e.error);
+    addSystemMessage('❌ Erreur JavaScript détectée', true);
+});
+
+window.addEventListener('unhandledrejection', function(e) {
+    console.error('❌ Promesse rejetée non gérée:', e.reason);
+    addSystemMessage('❌ Erreur de promesse détectée', true);
+});
+
+// ========================================
+// EXPORTATION POUR TESTS
+// ========================================
+
+// Exporter les fonctions principales pour les tests
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+        gameState,
+        addPlayer,
+        removePlayer,
+        setPlayerReady,
+        updateDisplay,
+        resetSession,
+        startGame
+    };
+}

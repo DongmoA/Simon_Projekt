@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test MQTT Avatars</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 4px;
+            font-weight: bold;
+        }
+        .status.connected { background-color: #d4edda; color: #155724; }
+        .status.disconnected { background-color: #f8d7da; color: #721c24; }
+        .status.connecting { background-color: #fff3cd; color: #856404; }
+        
+        .button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            margin: 5px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        .button:hover { background-color: #0056b3; }
+        .button:disabled { background-color: #6c757d; cursor: not-allowed; }
+        
+        .log {
+            background-color: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 4px;
+            padding: 15px;
+            margin: 15px 0;
+            max-height: 300px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 12px;
+        }
+        
+        .avatar-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin: 20px 0;
+        }
+        .avatar-item {
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            padding: 15px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .avatar-item:hover { border-color: #007bff; }
+        .avatar-item.selected { border-color: #28a745; background-color: #d4edda; }
+        
+        .form-group {
+            margin: 15px 0;
+        }
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        .form-group input {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Test MQTT Avatars</h1>
+        
+        <div id="connectionStatus" class="status disconnected">
+            MQTT: Déconnecté
+        </div>
+        
+        <div class="form-group">
+            <label for="mqttBroker">Broker MQTT:</label>
+            <input type="text" id="mqttBroker" value="ws://localhost:9001" placeholder="ws://localhost:9001">
+        </div>
+        
+        <div class="form-group">
+            <label for="controllerId">Controller ID:</label>
+            <input type="text" id="controllerId" value="test-controller-001" placeholder="test-controller-001">
+        </div>
+        
+        <button id="connectBtn" class="button">Se connecter</button>
+        <button id="disconnectBtn" class="button" disabled>Se déconnecter</button>
+        <button id="loadAvatarsBtn" class="button" disabled>Charger les avatars</button>
+        <button id="clearLogBtn" class="button">Effacer le log</button>
+        
+        <h3>Avatars disponibles</h3>
+        <div id="avatarGrid" class="avatar-grid">
+            <div class="avatar-item">Chargement...</div>
+        </div>
+        
+        <h3>Log MQTT</h3>
+        <div id="log" class="log"></div>
+    </div>
+
+    <script src="https://unpkg.com/mqtt@4.3.7/dist/mqtt.min.js"></script>
+    <script>
+        let mqttClient = null;
+        let controllerId = 'test-controller-001';
+        let selectedAvatarId = null;
+        let pendingRequests = new Map();
+        
+        // Éléments DOM
+        const connectionStatus = document.getElementById('connectionStatus');
+        const connectBtn = document.getElementById('connectBtn');
+        const disconnectBtn = document.getElementById('disconnectBtn');
+        const loadAvatarsBtn = document.getElementById('loadAvatarsBtn');
+        const clearLogBtn = document.getElementById('clearLogBtn');
+        const avatarGrid = document.getElementById('avatarGrid');
+        const log = document.getElementById('log');
+        
+        // Configuration MQTT
+        const MQTT_TOPICS = {
+            AVATAR_REQUEST: 'group-53/avatar/request',
+            AVATAR_UPDATE: 'group-53/avatar/update',
+            AVATAR_RESPONSE: 'group-53/avatar/list/response',
+            AVATAR_UPDATE_RESPONSE: 'group-53/avatar/update/response'
+        };
+        
+        // Fonctions utilitaires
+        function logMessage(message, type = 'info') {
+            const timestamp = new Date().toLocaleTimeString();
+            const logEntry = document.createElement('div');
+            logEntry.style.color = type === 'error' ? '#dc3545' : type === 'success' ? '#28a745' : '#007bff';
+            logEntry.textContent = `[${timestamp}] ${message}`;
+            log.appendChild(logEntry);
+            log.scrollTop = log.scrollHeight;
+        }
+        
+        function updateConnectionStatus(connected) {
+            if (connected) {
+                connectionStatus.textContent = 'MQTT: Connecté';
+                connectionStatus.className = 'status connected';
+                connectBtn.disabled = true;
+                disconnectBtn.disabled = false;
+                loadAvatarsBtn.disabled = false;
+            } else {
+                connectionStatus.textContent = 'MQTT: Déconnecté';
+                connectionStatus.className = 'status disconnected';
+                connectBtn.disabled = false;
+                disconnectBtn.disabled = true;
+                loadAvatarsBtn.disabled = true;
+            }
+        }
+        
+        // Connexion MQTT
+        async function connectToMqtt() {
+            const broker = document.getElementById('mqttBroker').value;
+            controllerId = document.getElementById('controllerId').value;
+            
+            try {
+                logMessage(`Tentative de connexion à ${broker}...`, 'info');
+                updateConnectionStatus(false);
+                
+                mqttClient = mqtt.connect(broker, {
+                    clientId: controllerId,
+                    clean: true,
+                    reconnectPeriod: 1000,
+                    connectTimeout: 30000
+                });
+                
+                mqttClient.on('connect', () => {
+                    logMessage('Connecté au broker MQTT!', 'success');
+                    updateConnectionStatus(true);
+                    
+                    // S'abonner aux topics d'avatars
+                    mqttClient.subscribe(MQTT_TOPICS.AVATAR_RESPONSE, (err) => {
+                        if (err) {
+                            logMessage(`Erreur d'abonnement: ${err.message}`, 'error');
+                        } else {
+                            logMessage(`Abonné au topic: ${MQTT_TOPICS.AVATAR_RESPONSE}`, 'success');
+                        }
+                    });
+                    
+                    mqttClient.subscribe(MQTT_TOPICS.AVATAR_UPDATE_RESPONSE, (err) => {
+                        if (err) {
+                            logMessage(`Erreur d'abonnement: ${err.message}`, 'error');
+                        } else {
+                            logMessage(`Abonné au topic: ${MQTT_TOPICS.AVATAR_UPDATE_RESPONSE}`, 'success');
+                        }
+                    });
+                });
+                
+                mqttClient.on('message', (topic, message) => {
+                    handleMqttMessage(topic, message);
+                });
+                
+                mqttClient.on('error', (error) => {
+                    logMessage(`Erreur MQTT: ${error.message}`, 'error');
+                });
+                
+                mqttClient.on('close', () => {
+                    logMessage('Connexion MQTT fermée', 'info');
+                    updateConnectionStatus(false);
+                });
+                
+            } catch (error) {
+                logMessage(`Erreur de connexion: ${error.message}`, 'error');
+                updateConnectionStatus(false);
+            }
+        }
+        
+        // Déconnexion MQTT
+        function disconnectFromMqtt() {
+            if (mqttClient) {
+                mqttClient.end();
+                mqttClient = null;
+                logMessage('Déconnecté du broker MQTT', 'info');
+                updateConnectionStatus(false);
+            }
+        }
+        
+        // Gestion des messages MQTT
+        function handleMqttMessage(topic, message) {
+            try {
+                const data = JSON.parse(message.toString());
+                logMessage(`Message reçu sur ${topic}: ${JSON.stringify(data, null, 2)}`, 'success');
+                
+                if (topic === MQTT_TOPICS.AVATAR_RESPONSE) {
+                    handleAvatarListResponse(data);
+                } else if (topic === MQTT_TOPICS.AVATAR_UPDATE_RESPONSE) {
+                    handleAvatarUpdateResponse(data);
+                }
+                
+            } catch (error) {
+                logMessage(`Erreur de parsing du message: ${error.message}`, 'error');
+            }
+        }
+        
+        // Gestion de la réponse de liste d'avatars
+        function handleAvatarListResponse(data) {
+            if (data.success && data.avatars) {
+                logMessage(`Liste d'avatars reçue: ${data.avatars.length} avatars`, 'success');
+                displayAvatars(data.avatars);
+            } else {
+                logMessage(`Erreur lors du chargement des avatars: ${data.error || 'Erreur inconnue'}`, 'error');
+            }
+        }
+        
+        // Gestion de la réponse de mise à jour d'avatar
+        function handleAvatarUpdateResponse(data) {
+            if (data.success) {
+                logMessage(`Avatar mis à jour avec succès: ${data.avatarId}`, 'success');
+                selectedAvatarId = data.avatarId;
+                updateAvatarSelection();
+            } else {
+                logMessage(`Erreur lors de la mise à jour: ${data.error || 'Erreur inconnue'}`, 'error');
+            }
+        }
+        
+        // Affichage des avatars
+        function displayAvatars(avatars) {
+            avatarGrid.innerHTML = '';
+            
+            avatars.forEach(avatar => {
+                const avatarItem = document.createElement('div');
+                avatarItem.className = 'avatar-item';
+                avatarItem.dataset.avatarId = avatar.id;
+                avatarItem.innerHTML = `
+                    <div style="font-size: 24px;">${avatar.emoji || '👤'}</div>
+                    <div style="font-weight: bold;">${avatar.name}</div>
+                    <div style="font-size: 12px; color: #666;">ID: ${avatar.id}</div>
+                `;
+                
+                avatarItem.addEventListener('click', () => selectAvatar(avatar.id));
+                avatarGrid.appendChild(avatarItem);
+            });
+            
+            logMessage(`Grille d'avatars mise à jour: ${avatars.length} avatars affichés`, 'info');
+        }
+        
+        // Sélection d'un avatar
+        function selectAvatar(avatarId) {
+            selectedAvatarId = avatarId;
+            updateAvatarSelection();
+            logMessage(`Avatar sélectionné: ${avatarId}`, 'info');
+        }
+        
+        // Mise à jour de la sélection d'avatar
+        function updateAvatarSelection() {
+            document.querySelectorAll('.avatar-item').forEach(item => {
+                item.classList.remove('selected');
+                if (item.dataset.avatarId == selectedAvatarId) {
+                    item.classList.add('selected');
+                }
+            });
+        }
+        
+        // Chargement des avatars via MQTT
+        async function loadAvatars() {
+            if (!mqttClient || !mqttClient.connected) {
+                logMessage('MQTT non connecté', 'error');
+                return;
+            }
+            
+            try {
+                const requestId = 'avatar_list_' + Date.now();
+                const avatarRequest = {
+                    requestId: requestId,
+                    controllerId: controllerId,
+                    timestamp: new Date().toISOString()
+                };
+                
+                logMessage(`Envoi de la requête d'avatars: ${JSON.stringify(avatarRequest)}`, 'info');
+                
+                mqttClient.publish(MQTT_TOPICS.AVATAR_REQUEST, JSON.stringify(avatarRequest), (err) => {
+                    if (err) {
+                        logMessage(`Erreur d'envoi: ${err.message}`, 'error');
+                    } else {
+                        logMessage('Requête d\'avatars envoyée avec succès', 'success');
+                    }
+                });
+                
+            } catch (error) {
+                logMessage(`Erreur lors du chargement: ${error.message}`, 'error');
+            }
+        }
+        
+        // Événements
+        connectBtn.addEventListener('click', connectToMqtt);
+        disconnectBtn.addEventListener('click', disconnectFromMqtt);
+        loadAvatarsBtn.addEventListener('click', loadAvatars);
+        clearLogBtn.addEventListener('click', () => {
+            log.innerHTML = '';
+            logMessage('Log effacé', 'info');
+        });
+        
+        // Initialisation
+        logMessage('Page de test MQTT Avatars chargée', 'info');
+        logMessage('Connectez-vous au broker MQTT pour commencer', 'info');
+    </script>
+</body>
+</html>

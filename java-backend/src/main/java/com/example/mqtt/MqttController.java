@@ -13,7 +13,9 @@ import com.example.game.GameStateManager;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.eventbus.EventBus;
 import io.vertx.core.json.JsonObject;
+import io.vertx.core.json.JsonArray;
 import io.vertx.mqtt.MqttClient;
+import io.netty.handler.codec.mqtt.MqttQoS;
 import com.example.player.PlayerService;
 
 /**
@@ -338,6 +340,20 @@ public class MqttController {
                 } catch (Exception e) {
                     logger.error("[LOBBY] Failed to parse reset request: {}", e.getMessage());
                 }
+            } else if (topic.equals(MqttTopics.AVATAR_REQUEST)) {
+                try {
+                    JsonObject data = payload.toJsonObject();
+                    handleAvatarRequest(data);
+                } catch (Exception e) {
+                    logger.error("[AVATAR] Failed to parse avatar request: {}", e.getMessage());
+                }
+            } else if (topic.equals(MqttTopics.AVATAR_UPDATE)) {
+                try {
+                    JsonObject data = payload.toJsonObject();
+                    handleAvatarUpdateRequest(data);
+                } catch (Exception e) {
+                    logger.error("[AVATAR] Failed to parse avatar update request: {}", e.getMessage());
+                }
             } else {
                 try {
                     JsonObject data = payload.toJsonObject();
@@ -374,6 +390,10 @@ public class MqttController {
         // Auth topics
         subscriptions.put(MqttTopics.AUTH_LOGIN_REQUEST, 1);
         subscriptions.put(MqttTopics.AUTH_REGISTER_REQUEST, 1);
+
+        // Avatar topics
+        subscriptions.put(MqttTopics.AVATAR_REQUEST, 1);
+        subscriptions.put(MqttTopics.AVATAR_UPDATE, 1);
 
         mqttClient.subscribe(subscriptions);
         
@@ -478,6 +498,7 @@ public class MqttController {
         Integer playerId = data.getInteger("playerId");
         String username = data.getString("username");
         Integer avatarId = data.getInteger("avatarId");
+        String action = data.getString("action", "join"); // Nouveau champ pour l'action
 
         if (playerId == null || playerId <= 0) {
             JsonObject resp = new JsonObject()
@@ -488,25 +509,63 @@ public class MqttController {
             return;
         }
 
-        logger.info("[LOBBY] Join request for playerId: {} with avatarId: {}", playerId, avatarId);
+        logger.info("[LOBBY] {} request for playerId: {} with avatarId: {}", action, playerId, avatarId);
 
         // Delegate to HTTP service's state manager via direct call
         GameStateManager gsm = GameStateManager.getInstance(vertx);
-        gsm.joinSessionWithAvatar(playerId, username, avatarId)
-            .onSuccess(sessionInfo -> {
+        
+        if ("restore_state".equals(action)) {
+            // Demande de restauration d'état - vérifier si le joueur est déjà dans une session
+            if (gsm.hasPlayer(playerId)) {
+                // Le joueur est déjà dans la session, renvoyer l'état actuel
+                JsonObject sessionInfo = gsm.getSessionInfo();
                 JsonObject resp = new JsonObject()
                     .put("success", true)
                     .put("session", sessionInfo)
-                    .put("requestId", requestId);
+                    .put("requestId", requestId)
+                    .put("restored", true);
                 mqttService.publishLobbyJoinResponse(resp);
-            })
-            .onFailure(err -> {
-                JsonObject resp = new JsonObject()
-                    .put("success", false)
-                    .put("message", err.getMessage())
-                    .put("requestId", requestId);
-                mqttService.publishLobbyJoinResponse(resp);
-            });
+                logger.info("[LOBBY] Player {} state restored - already in session", playerId);
+            } else {
+                // Le joueur n'est plus dans la session, essayer de le rejoindre
+                gsm.joinSessionWithAvatar(playerId, username, avatarId)
+                    .onSuccess(sessionInfo -> {
+                        JsonObject resp = new JsonObject()
+                            .put("success", true)
+                            .put("session", sessionInfo)
+                            .put("requestId", requestId)
+                            .put("restored", false);
+                        mqttService.publishLobbyJoinResponse(resp);
+                        logger.info("[LOBBY] Player {} restored and rejoined session", playerId);
+                    })
+                    .onFailure(err -> {
+                        JsonObject resp = new JsonObject()
+                            .put("success", false)
+                            .put("message", err.getMessage())
+                            .put("requestId", requestId);
+                        mqttService.publishLobbyJoinResponse(resp);
+                        logger.error("[LOBBY] Failed to restore player {} state: {}", playerId, err.getMessage());
+                    });
+            }
+        } else {
+            // Demande normale de rejoindre une session
+            gsm.joinSessionWithAvatar(playerId, username, avatarId)
+                .onSuccess(sessionInfo -> {
+                    JsonObject resp = new JsonObject()
+                        .put("success", true)
+                        .put("session", sessionInfo)
+                        .put("requestId", requestId)
+                        .put("restored", false);
+                    mqttService.publishLobbyJoinResponse(resp);
+                })
+                .onFailure(err -> {
+                    JsonObject resp = new JsonObject()
+                        .put("success", false)
+                        .put("message", err.getMessage())
+                        .put("requestId", requestId);
+                    mqttService.publishLobbyJoinResponse(resp);
+                });
+        }
     }
 
     private void handleLobbyReadyRequest(JsonObject data) {
@@ -762,5 +821,165 @@ public class MqttController {
      */
     public boolean isPlayerConnected(String playerId) {
         return connectedPlayers.containsValue(playerId);
+    }
+
+    // ========== AVATAR HANDLERS ==========
+
+    /**
+     * Handles avatar list request from controllers
+     */
+    private void handleAvatarRequest(JsonObject data) {
+        try {
+            logger.info("[AVATAR] Received avatar list request: {}", data.encode());
+            
+            String requestId = data.getString("requestId");
+            String controllerId = data.getString("controllerId");
+            
+            if (requestId == null || controllerId == null) {
+                logger.warn("[AVATAR] Invalid avatar request - missing requestId or controllerId");
+                return;
+            }
+            
+            // Créer la liste des avatars disponibles
+            JsonObject avatarResponse = new JsonObject()
+                .put("success", true)
+                .put("requestId", requestId)
+                .put("timestamp", System.currentTimeMillis())
+                .put("avatars", createAvatarList());
+            
+            // Publier la réponse avec la méthode appropriée
+            mqttService.publishAvailableAvatars(avatarResponse);
+            
+            logger.info("[AVATAR] Sent avatar list response to controller {}: {} avatars", 
+                       controllerId, createAvatarList().size());
+            
+        } catch (Exception e) {
+            logger.error("[AVATAR] Error handling avatar request: {}", e.getMessage());
+            
+            // Envoyer une réponse d'erreur si possible
+            try {
+                String requestId = data.getString("requestId");
+                String controllerId = data.getString("controllerId");
+                
+                if (requestId != null && controllerId != null) {
+                    JsonObject errorResponse = new JsonObject()
+                        .put("success", false)
+                        .put("requestId", requestId)
+                        .put("error", "Failed to process avatar request")
+                        .put("timestamp", System.currentTimeMillis());
+                    
+                    // Utiliser la méthode publique appropriée pour les avatars
+                    mqttService.publishAvailableAvatars(errorResponse);
+                }
+            } catch (Exception ex) {
+                logger.error("[AVATAR] Failed to send error response: {}", ex.getMessage());
+            }
+        }
+    }
+
+    /**
+     * Handles avatar update request from controllers
+     */
+    private void handleAvatarUpdateRequest(JsonObject data) {
+        try {
+            logger.info("[AVATAR] Received avatar update request: {}", data.encode());
+            
+            String requestId = data.getString("requestId");
+            String controllerId = data.getString("controllerId");
+            Integer playerId = data.getInteger("playerId");
+            Integer avatarId = data.getInteger("avatarId");
+            
+            if (requestId == null || controllerId == null || playerId == null || avatarId == null) {
+                logger.warn("[AVATAR] Invalid avatar update request - missing required fields");
+                return;
+            }
+            
+            // Mettre à jour l'avatar du joueur dans la base de données
+            PlayerService.getInstance().updateAvatar(playerId, avatarId)
+                .onSuccess(success -> {
+                    if (success) {
+                        logger.info("[AVATAR] Successfully updated avatar for player {} to {}", playerId, avatarId);
+                        
+                        // Envoyer une réponse de succès
+                        JsonObject successResponse = new JsonObject()
+                            .put("success", true)
+                            .put("requestId", requestId)
+                            .put("playerId", playerId)
+                            .put("avatarId", avatarId)
+                            .put("timestamp", System.currentTimeMillis());
+                        
+                        // Utiliser la méthode publique appropriée
+                        mqttService.publishAvatarUpdate(successResponse);
+                        
+                    } else {
+                        logger.warn("[AVATAR] Failed to update avatar for player {} - player not found", playerId);
+                        
+                        // Envoyer une réponse d'échec
+                        JsonObject failureResponse = new JsonObject()
+                            .put("success", false)
+                            .put("requestId", requestId)
+                            .put("playerId", playerId)
+                            .put("error", "Player not found")
+                            .put("timestamp", System.currentTimeMillis());
+                        
+                        // Utiliser la méthode publique appropriée
+                        mqttService.publishAvatarUpdate(failureResponse);
+                    }
+                })
+                .onFailure(error -> {
+                    logger.error("[AVATAR] Error updating avatar for player {}: {}", playerId, error.getMessage());
+                    
+                    // Envoyer une réponse d'erreur
+                    JsonObject errorResponse = new JsonObject()
+                        .put("success", false)
+                        .put("requestId", requestId)
+                        .put("playerId", playerId)
+                        .put("error", "Database error: " + error.getMessage())
+                        .put("timestamp", System.currentTimeMillis());
+                    
+                    // Utiliser la méthode publique appropriée
+                    mqttService.publishAvatarUpdate(errorResponse);
+                });
+                
+        } catch (Exception e) {
+            logger.error("[AVATAR] Error handling avatar update request: {}", e.getMessage());
+            
+            // Envoyer une réponse d'erreur si possible
+            try {
+                String requestId = data.getString("requestId");
+                String controllerId = data.getString("controllerId");
+                
+                if (requestId != null && controllerId != null) {
+                    JsonObject errorResponse = new JsonObject()
+                        .put("success", false)
+                        .put("requestId", requestId)
+                        .put("error", "Failed to process avatar update request")
+                        .put("timestamp", System.currentTimeMillis());
+                    
+                    // Utiliser la méthode publique appropriée
+                    mqttService.publishAvatarUpdate(errorResponse);
+                }
+            } catch (Exception ex) {
+                logger.error("[AVATAR] Failed to send error response: {}", ex.getMessage());
+            }
+        }
+    }
+
+    /**
+     * Creates the list of available avatars
+     */
+    private JsonArray createAvatarList() {
+        JsonArray avatars = new JsonArray();
+        
+        // Ajouter les 9 avatars disponibles
+        for (int i = 1; i <= 9; i++) {
+            JsonObject avatar = new JsonObject()
+                .put("id", i)
+                .put("name", "Avatar " + i)
+                .put("url", "/api/avatars/" + i);
+            avatars.add(avatar);
+        }
+        
+        return avatars;
     }
 }

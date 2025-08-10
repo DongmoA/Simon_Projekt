@@ -231,7 +231,9 @@ class MqttService {
                 buildPersonalizedResponseTopic('auth/register/response', window.controllerId),
                 buildPersonalizedResponseTopic('lobby/session/join/response', window.controllerId),
                 buildPersonalizedResponseTopic('lobby/session/leave/response', window.controllerId),
-                buildPersonalizedResponseTopic('lobby/session/ready/response', window.controllerId)
+                buildPersonalizedResponseTopic('lobby/session/ready/response', window.controllerId),
+                buildPersonalizedResponseTopic('avatar/list/response', window.controllerId),
+                buildPersonalizedResponseTopic('avatar/update/response', window.controllerId)
             ];
             
             personalizedTopics.forEach(fullTopic => {

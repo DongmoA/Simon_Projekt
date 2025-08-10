@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test Session Logic</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .test-section {
+            background: white;
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            margin: 5px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .button:hover {
+            background: #0056b3;
+        }
+        .button.danger {
+            background: #dc3545;
+        }
+        .button.danger:hover {
+            background: #c82333;
+        }
+        .button:disabled {
+            background: #6c757d;
+            cursor: not-allowed;
+        }
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 4px;
+            background: #e9ecef;
+        }
+        .log {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 4px;
+            max-height: 300px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+    <h1>Test Session Logic - Simon Controller</h1>
+    
+    <div class="test-section">
+        <h2>État actuel</h2>
+        <div class="status">
+            <strong>isLoggedIn:</strong> <span id="statusLoggedIn">false</span><br>
+            <strong>isInSession:</strong> <span id="statusInSession">false</span><br>
+            <strong>sessionId:</strong> <span id="statusSessionId">null</span><br>
+            <strong>isReady:</strong> <span id="statusReady">false</span>
+        </div>
+    </div>
+    
+    <div class="test-section">
+        <h2>Actions de test</h2>
+        <button class="button" onclick="simulateLogin()">Simuler Login</button>
+        <button class="button" onclick="simulateLogout()">Simuler Logout</button>
+        <button class="button" onclick="simulateJoinSession()">Simuler Join Session</button>
+        <button class="button" onclick="simulateLeaveSession()">Simuler Leave Session</button>
+        <button class="button" onclick="simulateReadyToggle()">Simuler Ready Toggle</button>
+        <button class="button" onclick="updateDisplay()">Mettre à jour l'affichage</button>
+        <button class="button" onclick="clearLog()">Effacer le log</button>
+    </div>
+    
+    <div class="test-section">
+        <h2>Bouton de session (simulation)</h2>
+        <button class="button" id="sessionBtn" onclick="handleSessionButtonClick()">Session Beitreten</button>
+        <button class="button" id="readyBtn" onclick="handleReadyButtonClick()" disabled>Bereit</button>
+        <button class="button" onclick="resetGame()">Reset</button>
+    </div>
+    
+    <div class="test-section">
+        <h2>Log des actions</h2>
+        <div class="log" id="actionLog"></div>
+    </div>
+    
+    <script>
+        // Variables globales de test (copiées du contrôleur)
+        let gameState = 'waiting';
+        let currentRound = 1;
+        let gameScore = 0;
+        let gameTime = 0;
+        let moveCount = 1;
+        let isReady = false;
+        let isLoggedIn = false;
+        let currentPlayer = null;
+        let selectedAvatarId = null;
+        let currentAvatarId = null;
+        let isInSession = false;
+        let sessionId = null;
+        
+        // Éléments DOM
+        const sessionBtn = document.getElementById('sessionBtn');
+        const readyBtn = document.getElementById('readyBtn');
+        
+        // Fonctions de log
+        function log(message) {
+            const logElement = document.getElementById('actionLog');
+            const timestamp = new Date().toLocaleTimeString();
+            logElement.innerHTML += `[${timestamp}] ${message}\n`;
+            logElement.scrollTop = logElement.scrollHeight;
+        }
+        
+        function clearLog() {
+            document.getElementById('actionLog').innerHTML = '';
+        }
+        
+        // Fonctions de simulation
+        function simulateLogin() {
+            log('🔐 Simulation de login...');
+            isLoggedIn = true;
+            currentPlayer = {
+                name: 'TestUser',
+                level: 1,
+                avatarId: 1,
+                playerId: 123
+            };
+            log('✅ Login simulé - isLoggedIn: true, currentPlayer: ' + currentPlayer.name);
+            updateDisplay();
+            updateButtonStates();
+        }
+        
+        function simulateLogout() {
+            log('🚪 Simulation de logout...');
+            isLoggedIn = false;
+            isInSession = false;
+            isReady = false;
+            currentPlayer = null;
+            sessionId = null;
+            log('✅ Logout simulé - tous les états remis à zéro');
+            updateDisplay();
+            updateButtonStates();
+        }
+        
+        function simulateJoinSession() {
+            log('➕ Simulation de join session...');
+            if (!isLoggedIn) {
+                log('❌ Erreur: Utilisateur non connecté');
+                return;
+            }
+            
+            // Mise à jour immédiate pour une meilleure UX
+            isInSession = true;
+            sessionId = 'test-session-' + Date.now();
+            log('✅ Join session simulé - isInSession: true, sessionId: ' + sessionId);
+            updateDisplay();
+            updateButtonStates();
+        }
+        
+        function simulateLeaveSession() {
+            log('➖ Simulation de leave session...');
+            if (!isInSession) {
+                log('❌ Erreur: Utilisateur pas dans une session');
+                return;
+            }
+            
+            // Mise à jour immédiate pour une meilleure UX
+            isInSession = false;
+            isReady = false;
+            sessionId = null;
+            log('✅ Leave session simulé - isInSession: false, sessionId: null');
+            updateDisplay();
+            updateButtonStates();
+        }
+        
+        function simulateReadyToggle() {
+            log('⚡ Simulation de toggle ready...');
+            if (!isInSession) {
+                log('❌ Erreur: Utilisateur pas dans une session');
+                return;
+            }
+            
+            isReady = !isReady;
+            log('✅ Ready toggle simulé - isReady: ' + isReady);
+            updateDisplay();
+            updateButtonStates();
+        }
+        
+        // Gestion des boutons
+        function handleSessionButtonClick() {
+            log('🖱️ Bouton session cliqué');
+            if (isInSession) {
+                log('🔄 Appel de simulateLeaveSession()');
+                simulateLeaveSession();
+            } else {
+                log('🔄 Appel de simulateJoinSession()');
+                simulateJoinSession();
+            }
+        }
+        
+        function handleReadyButtonClick() {
+            log('🖱️ Bouton ready cliqué');
+            simulateReadyToggle();
+        }
+        
+        function resetGame() {
+            log('🔄 Reset du jeu...');
+            gameState = 'waiting';
+            currentRound = 1;
+            gameScore = 0;
+            gameTime = 0;
+            moveCount = 1;
+            isReady = false;
+            log('✅ Jeu remis à zéro');
+            updateDisplay();
+            updateButtonStates();
+        }
+        
+        // Mise à jour de l'affichage
+        function updateDisplay() {
+            document.getElementById('statusLoggedIn').textContent = isLoggedIn;
+            document.getElementById('statusInSession').textContent = isInSession;
+            document.getElementById('statusSessionId').textContent = sessionId || 'null';
+            document.getElementById('statusReady').textContent = isReady;
+        }
+        
+        // Mise à jour des états des boutons (copiée du contrôleur)
+        function updateButtonStates() {
+            log('🔄 updateButtonStates() appelé');
+            log(`   - isLoggedIn: ${isLoggedIn}, isInSession: ${isInSession}, sessionId: ${sessionId}`);
+            log(`   - Texte du bouton avant: ${sessionBtn.textContent}`);
+            log(`   - Classes du bouton avant: ${sessionBtn.className}`);
+            
+            if (!isLoggedIn) {
+                log('   - Utilisateur non connecté, désactivation des boutons');
+                sessionBtn.textContent = 'Session Beitreten';
+                sessionBtn.classList.remove('danger');
+                sessionBtn.disabled = true;
+                readyBtn.textContent = 'Bereit';
+                readyBtn.classList.remove('danger');
+                readyBtn.disabled = true;
+                return;
+            }
+            
+            log('   - Utilisateur connecté, activation des boutons');
+            sessionBtn.disabled = false;
+            readyBtn.disabled = false;
+            
+            if (isInSession) {
+                log('   - Utilisateur dans une session, transformation en "Session Verlassen"');
+                sessionBtn.textContent = 'Session Verlassen';
+                sessionBtn.classList.add('danger');
+                sessionBtn.title = `In Session ${sessionId || 'Unbekannt'}`;
+                readyBtn.disabled = false;
+                
+                if (isReady) {
+                    readyBtn.textContent = 'Nicht Bereit';
+                    readyBtn.classList.add('danger');
+                    readyBtn.title = 'Klicken um nicht bereit zu sein';
+                } else {
+                    readyBtn.textContent = 'Bereit';
+                    readyBtn.classList.remove('danger');
+                    readyBtn.title = 'Klicken um bereit zu sein';
+                }
+            } else {
+                log('   - Utilisateur pas dans une session, bouton reste "Session Beitreten"');
+                sessionBtn.textContent = 'Session Beitreten';
+                sessionBtn.classList.remove('danger');
+                sessionBtn.title = 'Klicken um einer Session beizutreten';
+                readyBtn.textContent = 'Bereit';
+                readyBtn.classList.remove('danger');
+                readyBtn.disabled = true;
+                readyBtn.title = 'Muss zuerst einer Session beitreten';
+                isReady = false;
+            }
+            
+            log(`   - Texte du bouton après: ${sessionBtn.textContent}`);
+            log(`   - Classes du bouton après: ${sessionBtn.className}`);
+            log(`   - Bouton désactivé: ${sessionBtn.disabled}`);
+        }
+        
+        // Initialisation
+        document.addEventListener('DOMContentLoaded', function() {
+            log('🚀 Page de test chargée');
+            updateDisplay();
+            updateButtonStates();
+        });
+    </script>
+</body>
+</html>

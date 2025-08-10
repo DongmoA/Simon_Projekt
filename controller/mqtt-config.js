@@ -49,6 +49,14 @@ window.MQTT_CONFIG = {
         READY_RESPONSE: "lobby/session/ready/response", // Base topic, will be personalized
         LEAVE_REQUEST: "lobby/session/leave",
         LEAVE_RESPONSE: "lobby/session/leave/response" // Base topic, will be personalized
+    },
+    
+    // Avatar topics
+    AVATAR_TOPICS: {
+        LIST_REQUEST: "avatar/list/request",
+        LIST_RESPONSE: "avatar/list/response", // Base topic, will be personalized
+        UPDATE_REQUEST: "avatar/update/request",
+        UPDATE_RESPONSE: "avatar/update/response" // Base topic, will be personalized
     }
 };
 
@@ -62,6 +70,8 @@ function buildTopic(topicName, controllerId = null) {
         baseTopic = window.MQTT_CONFIG.AUTH_TOPICS[topicName];
     } else if (window.MQTT_CONFIG.LOBBY_TOPICS[topicName]) {
         baseTopic = window.MQTT_CONFIG.LOBBY_TOPICS[topicName];
+    } else if (window.MQTT_CONFIG.AVATAR_TOPICS[topicName]) {
+        baseTopic = window.MQTT_CONFIG.AVATAR_TOPICS[topicName];
     } else {
         console.error('Topic inconnu:', topicName);
         return null;

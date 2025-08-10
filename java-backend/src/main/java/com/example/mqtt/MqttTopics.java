@@ -57,6 +57,11 @@ public class MqttTopics {
     public static final String LOBBY_SESSION_PLAYER_JOINED = BASE_PREFIX + "lobby/session/player_joined";
     public static final String LOBBY_SESSION_PLAYER_READY = BASE_PREFIX + "lobby/session/player_ready";
     
+    // ========== AVATAR TOPICS ==========
+    public static final String AVATAR_REQUEST = BASE_PREFIX + "avatar/request";
+    public static final String AVATAR_RESPONSE = BASE_PREFIX + "avatar/response";
+    public static final String AVATAR_UPDATE = BASE_PREFIX + "avatar/update";
+    
     // ========== HELPER METHODS FOR DYNAMIC TOPICS ==========
     
     /**

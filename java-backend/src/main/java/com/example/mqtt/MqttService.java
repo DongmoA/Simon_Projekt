@@ -255,7 +255,26 @@ public class MqttService {
     public void publishLobbyLeaveResponseToController(JsonObject response, String controllerId) {
         String personalizedTopic = MqttTopics.LOBBY_SESSION_LEAVE_RESPONSE + "/" + controllerId;
         publishMessage(personalizedTopic, response, MqttQoS.AT_LEAST_ONCE);
-        logger.info("[LOBBY] Published personalized leave response to {}: {}", personalizedTopic, response.encode());
+        logger.info("📡 Lobby leave response published to {}: {}", personalizedTopic, response.encode());
+    }
+    
+    // ========== AVATAR PUBLISHING METHODS ==========
+    
+    /**
+     * Publie la liste des avatars disponibles via MQTT
+     */
+    public void publishAvailableAvatars(JsonObject avatarsData) {
+        publishMessage(MqttTopics.AVATAR_RESPONSE, avatarsData, MqttQoS.AT_LEAST_ONCE);
+        logger.info("🎨 Published available avatars via MQTT: {} avatars", 
+                   avatarsData.getJsonArray("avatars", new JsonArray()).size());
+    }
+    
+    /**
+     * Publie une mise à jour d'avatar spécifique
+     */
+    public void publishAvatarUpdate(JsonObject avatarUpdate) {
+        publishMessage(MqttTopics.AVATAR_UPDATE, avatarUpdate, MqttQoS.AT_LEAST_ONCE);
+        logger.info("🔄 Published avatar update via MQTT: {}", avatarUpdate.encode());
     }
 
     public void publishLobbySessionUpdate(JsonObject session) {
