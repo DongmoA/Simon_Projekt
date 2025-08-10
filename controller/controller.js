@@ -7,6 +7,8 @@ let moveCount = 1;
 let isReady = false;
 let isLoggedIn = false;
 let currentPlayer = null;
+let selectedAvatarId = null; // Pour le sélecteur d'avatar
+let currentAvatarId = null; // Pour l'avatar actuellement affiché
 
 // Éléments DOM
 const quarters = document.querySelectorAll('.simon-quarter');
@@ -29,6 +31,7 @@ const passwordInput = document.getElementById('passwordInput');
 const loginSubmitBtn = document.getElementById('loginSubmitBtn');
 const cancelLoginBtn = document.getElementById('cancelLoginBtn');
 const registerLink = document.getElementById('registerLink');
+
 const logoutBtn = document.getElementById('logoutBtn');
 
 // Éléments d'inscription
@@ -136,12 +139,16 @@ function hideRegister() {
   if (fb) { fb.style.display = 'none'; fb.textContent = ''; }
 }
 
-function loginPlayer(username, level = 1, avatar = null) {
+function loginPlayer(username, level = 1, avatarId = null) {
   currentPlayer = {
     name: username,
     level: level,
-    avatar: avatar || username.charAt(0).toUpperCase()
+    avatarId: avatarId,
+    playerId: window.currentPlayerId || null
   };
+  
+  // Mettre à jour l'avatar actuel
+  currentAvatarId = avatarId;
   
   isLoggedIn = true;
   avatarPlaceholder.style.display = 'none';
@@ -149,7 +156,9 @@ function loginPlayer(username, level = 1, avatar = null) {
   
   document.getElementById('loggedPlayerName').textContent = currentPlayer.name;
   document.getElementById('playerLevel').textContent = currentPlayer.level;
-  document.getElementById('avatarImage').querySelector('.minecraft-avatar').textContent = currentPlayer.avatar;
+  
+  // Gérer l'affichage de l'avatar
+  updateAvatarDisplay(avatarId, username);
   
   // Mettre à jour aussi le panneau de contrôle
   document.getElementById('playerName').textContent = currentPlayer.name;
@@ -159,6 +168,32 @@ function loginPlayer(username, level = 1, avatar = null) {
   updateConnectionBadge(true);
   hideLogin();
   showMessage('Angemeldet!', `Willkommen ${currentPlayer.name}!`, 2000, 'success');
+}
+
+// Fonction pour gérer l'affichage de l'avatar
+function updateAvatarDisplay(avatarId, username) {
+  const minecraftAvatar = document.getElementById('minecraftAvatar');
+  const avatarImg = document.getElementById('avatarImg');
+  
+      if (avatarId && typeof avatarId === 'number' && avatarId >= 1 && avatarId <= 9) {
+      // Afficher l'image de l'avatar via l'API du backend
+      minecraftAvatar.style.display = 'none';
+      avatarImg.style.display = 'block';
+      
+      // Utiliser le même endpoint que le frontend MQTT
+      const hostname = window.location.hostname;
+      const backendUrl = `http://${hostname}:8080`;
+      avatarImg.src = `${backendUrl}/api/avatars/${avatarId}`;
+      
+      console.log(`[AVATAR] Loading avatar image from: ${avatarImg.src}`);
+    } else {
+    // Afficher l'initiale du nom d'utilisateur
+    minecraftAvatar.style.display = 'flex';
+    avatarImg.style.display = 'none';
+    minecraftAvatar.textContent = username.charAt(0).toUpperCase();
+    
+    console.log(`[AVATAR] Using text avatar: ${username.charAt(0).toUpperCase()}`);
+  }
 }
 
 function logoutPlayer() {
@@ -175,6 +210,7 @@ function logoutPlayer() {
   
   isLoggedIn = false;
   currentPlayer = null;
+  currentAvatarId = null; // Réinitialiser l'avatar actuel
   avatarPlaceholder.style.display = 'flex';
   playerCard.style.display = 'none';
   
@@ -184,6 +220,14 @@ function logoutPlayer() {
   document.getElementById('playerName').textContent = 'Gast';
   document.getElementById('playerStatus').textContent = 'Nicht angemeldet';
   document.getElementById('playerStatus').className = 'player-status waiting';
+  
+  // Réinitialiser l'affichage de l'avatar
+  const minecraftAvatar = document.getElementById('playerCard').querySelector('#minecraftAvatar');
+  const avatarImg = document.getElementById('playerCard').querySelector('#avatarImg');
+  minecraftAvatar.style.display = 'flex';
+  minecraftAvatar.textContent = 'S';
+  avatarImg.style.display = 'none';
+  avatarImg.src = '';
   
   updateNetworkStatus(false);
   showMessage('Abgemeldet', 'Auf Wiedersehen!', 1500);
@@ -510,20 +554,26 @@ function handleLoginResponse(data) {
         // Login réussi
         const username = data.userData.username;
         const level = data.userData.level || 1;
-        const avatar = data.userData.avatar || username.charAt(0).toUpperCase();
+        const avatarId = data.userData.avatar || null;
         
         // Connecter le joueur
-        loginPlayer(username, level, avatar);
+        loginPlayer(username, level, avatarId);
         
-        // Mettre à jour l'avatar affiché
-        if (avatar && typeof avatar === 'number') {
-            console.log('Avatar ID received:', avatar);
+        // Log de l'avatar reçu
+        if (avatarId && typeof avatarId === 'number') {
+            console.log('[AUTH] Avatar ID received:', avatarId);
+        } else {
+            console.log('[AUTH] No avatar ID, using text avatar');
         }
         updateNetworkStatus(true);
         
         // Save playerId for lobby actions
         if (data.userData && typeof data.userData.playerId === 'number') {
             window.currentPlayerId = data.userData.playerId;
+            // Mettre à jour currentPlayer.playerId si il existe déjà
+            if (currentPlayer) {
+                currentPlayer.playerId = data.userData.playerId;
+            }
         }
         
         // S'assurer que les boutons sont dans leur état initial
@@ -653,3 +703,173 @@ function initializeMqtt() {
 updateGameStats();
 initializeMqtt();
 showMessage('Simon Arena', 'Klicke auf das Avatar um dich anzumelden!', 4000);
+
+// ==================== AVATAR SELECTOR FUNCTIONS ====================
+
+/**
+ * Ouvrir le sélecteur d'avatar
+ */
+function openAvatarSelector() {
+  if (!isLoggedIn || !currentPlayer) {
+    showMessage('Fehler', 'Du musst angemeldet sein, um deinen Avatar zu ändern', 3000, 'error');
+    return;
+  }
+  
+  // Initialiser la grille d'avatars
+  generateAvatarGrid();
+  
+  // Marquer l'avatar actuel comme sélectionné
+  selectedAvatarId = currentAvatarId;
+  markSelectedAvatar(selectedAvatarId);
+  
+  // Afficher le sélecteur
+  document.getElementById('avatarSelector').style.display = 'flex';
+  
+  console.log('[AVATAR] Avatar selector opened');
+}
+
+/**
+ * Fermer le sélecteur d'avatar
+ */
+function closeAvatarSelector() {
+  document.getElementById('avatarSelector').style.display = 'none';
+  selectedAvatarId = null;
+  console.log('[AVATAR] Avatar selector closed');
+}
+
+/**
+ * Générer la grille d'avatars
+ */
+function generateAvatarGrid() {
+  const avatarGrid = document.getElementById('avatarGrid');
+  avatarGrid.innerHTML = '';
+  
+  // Générer les 9 options d'avatar
+  for (let i = 1; i <= 9; i++) {
+    const avatarOption = document.createElement('div');
+    avatarOption.className = 'avatar-option';
+    avatarOption.dataset.avatarId = i;
+    
+    // Construire l'URL de l'avatar
+    const hostname = window.location.hostname;
+    const backendUrl = `http://${hostname}:8080`;
+    const avatarImageUrl = `${backendUrl}/api/avatars/${i}`;
+    
+    avatarOption.innerHTML = `
+      <img src="${avatarImageUrl}" alt="Avatar ${i}" onerror="this.style.border='2px solid red'; console.error('❌ Erreur image avatar ${i}:', this.src);">
+      <div class="avatar-number">Avatar ${i}</div>
+      <div class="selection-check">✓</div>
+    `;
+    
+    avatarOption.addEventListener('click', () => selectAvatar(i));
+    avatarGrid.appendChild(avatarOption);
+  }
+  
+  console.log('[AVATAR] Avatar grid generated with 9 options');
+}
+
+/**
+ * Sélectionner un avatar
+ */
+function selectAvatar(avatarId) {
+  selectedAvatarId = avatarId;
+  markSelectedAvatar(avatarId);
+  console.log(`[AVATAR] Avatar ${avatarId} selected`);
+}
+
+/**
+ * Marquer visuellement l'avatar sélectionné
+ */
+function markSelectedAvatar(avatarId) {
+  // Retirer la sélection de tous les avatars
+  document.querySelectorAll('.avatar-option').forEach(option => {
+    option.classList.remove('selected');
+    option.classList.remove('selected');
+  });
+  
+  // Marquer l'avatar sélectionné
+  if (avatarId) {
+    const selectedOption = document.querySelector(`[data-avatar-id="${avatarId}"]`);
+    if (selectedOption) {
+      selectedOption.classList.add('selected');
+    }
+  }
+}
+
+/**
+ * Sauvegarder l'avatar sélectionné
+ */
+async function saveSelectedAvatar() {
+  if (!selectedAvatarId || !currentPlayer) {
+    showMessage('Fehler', 'Kein Avatar ausgewählt', 3000, 'error');
+    return;
+  }
+  
+  try {
+    // 1. Mettre à jour la base de données via l'API REST
+    const hostname = window.location.hostname;
+    const backendUrl = `http://${hostname}:8080`;
+    const updateUrl = `${backendUrl}/api/player/avatar`;
+    
+    // Vérifier que nous avons un playerId
+    if (!currentPlayer.playerId) {
+      throw new Error('Player ID not available. Please reconnect.');
+    }
+    
+    const requestBody = {
+      playerId: currentPlayer.playerId,
+      avatarId: selectedAvatarId
+    };
+    
+    console.log('[AVATAR] Sending request to:', updateUrl);
+    console.log('[AVATAR] Request body:', requestBody);
+    console.log('[AVATAR] Current player:', currentPlayer);
+    console.log('[AVATAR] Player ID from currentPlayer:', currentPlayer.playerId);
+    
+    const response = await fetch(updateUrl, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(requestBody)
+    });
+    
+    console.log('[AVATAR] Response status:', response.status);
+    console.log('[AVATAR] Response headers:', response.headers);
+    
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error('[AVATAR] Error response body:', errorText);
+      throw new Error(`HTTP ${response.status}: ${response.statusText} - ${errorText}`);
+    }
+    
+    const result = await response.json();
+    console.log('[AVATAR] Database update response:', result);
+    
+    // 2. Envoyer la mise à jour via MQTT pour la synchronisation en temps réel
+    const updateMessage = {
+      type: 'avatar_update',
+      playerId: currentPlayer.playerId,
+      avatarId: selectedAvatarId
+    };
+    
+    if (window.mqttService.getConnectionStatus()) {
+      window.mqttService.publish('simon/player/update', JSON.stringify(updateMessage));
+      console.log('[AVATAR] Avatar update sent via MQTT:', updateMessage);
+    }
+    
+    // 3. Mettre à jour l'affichage local
+    currentAvatarId = selectedAvatarId;
+    currentPlayer.avatarId = selectedAvatarId; // Mettre à jour l'objet player local
+    updateAvatarDisplay(currentAvatarId, currentPlayer.username);
+    
+    // 4. Fermer le sélecteur
+    closeAvatarSelector();
+    
+    showMessage('Erfolg', 'Avatar erfolgreich in der Datenbank gespeichert!', 3000, 'success');
+    
+  } catch (error) {
+    console.error('[AVATAR] Error updating avatar:', error);
+    showMessage('Fehler', 'Fehler beim Aktualisieren des Avatars in der Datenbank', 3000, 'error');
+  }
+}
