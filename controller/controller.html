@@ -55,8 +55,10 @@
         <div class="login-prompt">Klicken zum Anmelden</div>
       </div>
       <div class="player-card" id="playerCard" style="display: none;">
-        <div class="avatar-image" id="avatarImage">
-          <div class="minecraft-avatar">S</div>
+        <div class="avatar-image" id="avatarImage" onclick="openAvatarSelector()" title="Klicken zum Ändern des Avatars">
+          <div class="minecraft-avatar" id="minecraftAvatar">S</div>
+          <img class="avatar-img" id="avatarImg" style="display: none;" alt="Avatar">
+          <div class="avatar-edit-overlay">✏️</div>
         </div>
         <div class="player-details">
           <div class="player-name" id="loggedPlayerName">Nicht angemeldet</div>
@@ -182,6 +184,23 @@
       <div class="form-feedback" id="registerFeedback" style="display:none;margin-top:10px;padding:8px;border-radius:6px;font-size:0.9rem;"></div>
       <div class="login-link">
         Bereits ein Account? <a id="backToLoginLink">Anmelden</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sélecteur d'avatar -->
+  <div class="avatar-selector" id="avatarSelector" style="display: none;">
+    <div class="avatar-selector-content">
+      <div class="avatar-selector-header">
+        <h3>Avatar auswählen</h3>
+        <button class="close-button" onclick="closeAvatarSelector()">×</button>
+      </div>
+      <div class="avatar-grid" id="avatarGrid">
+        <!-- Les avatars seront générés ici -->
+      </div>
+      <div class="avatar-selector-footer">
+        <button class="save-button" onclick="saveSelectedAvatar()">Speichern</button>
+        <button class="cancel-button" onclick="closeAvatarSelector()">Abbrechen</button>
       </div>
     </div>
   </div>
