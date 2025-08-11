@@ -418,4 +418,29 @@ public class PlayerController {
            .putHeader("Access-Control-Allow-Origin", "*")
            .end(data.encode());
     }
+
+   public void handleLeaveSession(RoutingContext ctx) {
+    playerService.handleLeaveSession(ctx);
+   }
+
+   public void handleSessionInfo(RoutingContext ctx) {
+    playerService.handleSessionInfo(ctx);
+   }
+
+   public void handlePlayerReady(RoutingContext ctx) {
+    playerService.handlePlayerReady(ctx);
+   }
+
+   public void handleJoinSession(RoutingContext ctx) {
+    playerService.handleJoinSession(ctx);
+   }
+
+   public void handleGetControllers(RoutingContext ctx){
+    playerService.handleGetControllers(ctx);
+     
+   }
+
+   public void  handleReadyControllers(RoutingContext ctx) {
+    playerService.handleReadyController(ctx) ;
+   }
 }

@@ -6,6 +6,12 @@ import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import io.vertx.ext.web.RoutingContext;
 import com.example.database.DatabaseClient;
+import com.example.game.GameStateManager;
+
+import java.util.List;
+import java.util.ArrayList;
+
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -17,10 +23,13 @@ public class PlayerService {
 
     private static final Logger logger = LoggerFactory.getLogger(PlayerService.class);
     private static PlayerService instance;
+    private GameStateManager gameStateManager; // Add GameStateManager
     private Vertx vertx;
+    private List<String> controllers = new ArrayList<>();
 
     private PlayerService() {
         logger.info("PlayerService initialized");
+        
     }
 
     public static synchronized PlayerService getInstance() {
@@ -238,4 +247,198 @@ public class PlayerService {
 
         logger.info("Default SVG avatar served for ID: {} with color: {}", avatarId, color);
     }
+
+
+    /**
+     * Handle player joining multiplayer session
+     * POST /api/session/join
+     */
+    public void handleJoinSession(RoutingContext ctx) {
+        JsonObject body = ctx.body().asJsonObject();
+        
+        if (body == null || !body.containsKey("playerId")) {
+            ctx.response()
+               .setStatusCode(400)
+               .putHeader("Content-Type", "application/json")
+               .putHeader("Access-Control-Allow-Origin", "*")
+               .end(new JsonObject().put("error", "Player ID required").encode());
+            return;
+        }
+
+        int playerId = body.getInteger("playerId");
+        logger.info("Player {} joining multiplayer session", playerId);
+
+        gameStateManager.createOrJoinSession(playerId)
+            .onSuccess(sessionInfo -> {
+                ctx.response()
+                   .setStatusCode(200)
+                   .putHeader("Content-Type", "application/json")
+                   .putHeader("Access-Control-Allow-Origin", "*")
+                   .end(new JsonObject()
+                       .put("success", true)
+                       .put("session", sessionInfo)
+                       .encode());
+                
+                logger.info("Player {} successfully joined session", playerId);
+            })
+            .onFailure(error -> {
+                logger.error("Failed to join session for player {}: {}", playerId, error.getMessage());
+                ctx.response()
+                   .setStatusCode(500)
+                   .putHeader("Content-Type", "application/json")
+                   .putHeader("Access-Control-Allow-Origin", "*")
+                   .end(new JsonObject()
+                       .put("success", false)
+                       .put("error", error.getMessage())
+                       .encode());
+            });
+    }
+
+    /**
+     * Handle player ready status update
+     * PUT /api/session/ready
+     */
+    public void handlePlayerReady(RoutingContext ctx) {
+        JsonObject body = ctx.body().asJsonObject();
+        
+        if (body == null || !body.containsKey("playerId") || !body.containsKey("isReady")) {
+            ctx.response()
+               .setStatusCode(400)
+               .putHeader("Content-Type", "application/json")
+               .putHeader("Access-Control-Allow-Origin", "*")
+               .end(new JsonObject().put("error", "Player ID and ready status required").encode());
+            return;
+        }
+
+        int playerId = body.getInteger("playerId");
+        boolean isReady = body.getBoolean("isReady");
+        
+        logger.info("Player {} updating ready status to: {}", playerId, isReady);
+
+        gameStateManager.updatePlayerStatus(playerId, isReady)
+            .onSuccess(sessionInfo -> {
+                ctx.response()
+                   .setStatusCode(200)
+                   .putHeader("Content-Type", "application/json")
+                   .putHeader("Access-Control-Allow-Origin", "*")
+                   .end(new JsonObject()
+                       .put("success", true)
+                       .put("session", sessionInfo)
+                       .encode());
+                
+                logger.info("Player {} ready status updated successfully", playerId);
+            })
+            .onFailure(error -> {
+                logger.error("Failed to update ready status for player {}: {}", playerId, error.getMessage());
+                ctx.response()
+                   .setStatusCode(500)
+                   .putHeader("Content-Type", "application/json")
+                   .putHeader("Access-Control-Allow-Origin", "*")
+                   .end(new JsonObject()
+                       .put("success", false)
+                       .put("error", error.getMessage())
+                       .encode());
+            });
+    }
+
+    /**
+     * Handle player leaving session
+     * POST /api/session/leave
+     */
+    
+    
+   public void handleLeaveSession(RoutingContext ctx) {
+        JsonObject body = ctx.body().asJsonObject();
+        
+        if (body == null || !body.containsKey("playerId")) {
+            ctx.response()
+               .setStatusCode(400)
+               .putHeader("Content-Type", "application/json")
+               .putHeader("Access-Control-Allow-Origin", "*")
+               .end(new JsonObject().put("error", "Player ID required").encode());
+            return;
+        }
+
+        int playerId = body.getInteger("playerId");
+        logger.info("Player {} leaving session", playerId);
+
+        gameStateManager.removePlayer(playerId)
+            .onSuccess(removed -> {
+                ctx.response()
+                   .setStatusCode(200)
+                   .putHeader("Content-Type", "application/json")
+                   .putHeader("Access-Control-Allow-Origin", "*")
+                   .end(new JsonObject()
+                       .put("success", true)
+                       .put("removed", removed)
+                       .encode());
+                
+                logger.info("Player {} left session", playerId);
+            })
+            .onFailure(error -> {
+                logger.error("Failed to remove player {} from session: {}", playerId, error.getMessage());
+                ctx.response()
+                   .setStatusCode(500)
+                   .putHeader("Content-Type", "application/json")
+                   .putHeader("Access-Control-Allow-Origin", "*")
+                   .end(new JsonObject()
+                       .put("success", false)
+                       .put("error", error.getMessage())
+                       .encode());
+            });
+    }
+
+    /**
+     * Get current session information
+     * GET /api/session/info
+     */
+    public void handleSessionInfo(RoutingContext ctx) {
+        JsonObject sessionInfo = gameStateManager.getSessionInfo();
+        
+        ctx.response()
+           .setStatusCode(200)
+           .putHeader("Content-Type", "application/json")
+           .putHeader("Access-Control-Allow-Origin", "*")
+           .end(new JsonObject()
+               .put("success", true)
+               .put("session", sessionInfo)
+               .encode());
+    }
+
+    public void addControllers(String controllerId){
+       controllers.add(controllerId);
+    }
+  
+    public void removeControllers(String controllerId){
+       controllers.remove(controllerId);
+    }
+
+    public void clearControllers () {
+        controllers.clear();
+    }
+
+    public  void handleGetControllers(RoutingContext ctx) {
+      ctx.response()
+      .setStatusCode(200)
+           .putHeader("Content-Type", "application/json")
+           .putHeader("Access-Control-Allow-Origin", "*")
+           .end(new JsonObject()
+               .put("controller/register", true)
+               .put("controllers", controllers.toString())
+               .encode());
+    }
+ 
+    public void  handleReadyControllers(RoutingContext ctx) {
+       ctx.response()
+      .setStatusCode(200)
+           .putHeader("Content-Type", "application/json")
+           .putHeader("Access-Control-Allow-Origin", "*")
+           .end(new JsonObject()
+               .put("controller/ready", true)
+               //.put("control", )
+               .encode());
+   }
+
 }
+
+

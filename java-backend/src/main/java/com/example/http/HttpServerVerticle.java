@@ -19,6 +19,7 @@ import com.example.game.GameService;
 import com.example.game.GameStateManager;
 import com.example.player.PlayerController;
 
+
 import java.util.List;
 import java.util.Set;
 
@@ -33,6 +34,7 @@ public class HttpServerVerticle extends AbstractVerticle {
     private GameService gameService;
     private PlayerController playerController;
     private GameStateManager gameStateManager; // Add GameStateManager
+   
     private EventBus eventBus;
     public Router router; // PUBLIC for MainVerticle access
 
@@ -55,6 +57,7 @@ public class HttpServerVerticle extends AbstractVerticle {
         this.eventBus = vertx.eventBus();
         this.gameService = new GameService();
         this.playerController = new PlayerController(vertx);
+        
         this.gameStateManager = GameStateManager.getInstance(vertx); // Add GameStateManager
         
         playerController.initializeEventBusListeners();
@@ -127,10 +130,12 @@ public class HttpServerVerticle extends AbstractVerticle {
         router.get("/api/avatars").handler(playerController::handleListAvatars);
 
         // Game session routes
-        router.post("/api/session/join").handler(this::handleJoinSession);
-        router.put("/api/session/ready").handler(this::handlePlayerReady);
-        router.post("/api/session/leave").handler(this::handleLeaveSession);
-        router.get("/api/session/info").handler(this::handleSessionInfo);
+        router.post("/api/session/join").handler(playerController::handleJoinSession);
+        router.put("/api/session/ready").handler(playerController::handlePlayerReady);
+        router.post("/api/session/leave").handler(playerController::handleLeaveSession);
+        router.get("/api/session/info").handler(playerController::handleSessionInfo);
+        router.get("/api/controller/register").handler(playerController::handleGetControllers);
+        router.get("/api/controller/ready").handler(playerController::handleReadyControllers);
 
         logger.info("Routes configured - Player management delegated to PlayerController");
     }
@@ -156,161 +161,6 @@ public class HttpServerVerticle extends AbstractVerticle {
 
    
     
-    // ==================== SESSION HANDLERS ====================
-
-    /**
-     * Handle player joining multiplayer session
-     * POST /api/session/join
-     */
-    private void handleJoinSession(io.vertx.ext.web.RoutingContext ctx) {
-        JsonObject body = ctx.body().asJsonObject();
-        
-        if (body == null || !body.containsKey("playerId")) {
-            ctx.response()
-               .setStatusCode(400)
-               .putHeader("Content-Type", "application/json")
-               .putHeader("Access-Control-Allow-Origin", "*")
-               .end(new JsonObject().put("error", "Player ID required").encode());
-            return;
-        }
-
-        int playerId = body.getInteger("playerId");
-        logger.info("Player {} joining multiplayer session", playerId);
-
-        gameStateManager.createOrJoinSession(playerId)
-            .onSuccess(sessionInfo -> {
-                ctx.response()
-                   .setStatusCode(200)
-                   .putHeader("Content-Type", "application/json")
-                   .putHeader("Access-Control-Allow-Origin", "*")
-                   .end(new JsonObject()
-                       .put("success", true)
-                       .put("session", sessionInfo)
-                       .encode());
-                
-                logger.info("Player {} successfully joined session", playerId);
-            })
-            .onFailure(error -> {
-                logger.error("Failed to join session for player {}: {}", playerId, error.getMessage());
-                ctx.response()
-                   .setStatusCode(500)
-                   .putHeader("Content-Type", "application/json")
-                   .putHeader("Access-Control-Allow-Origin", "*")
-                   .end(new JsonObject()
-                       .put("success", false)
-                       .put("error", error.getMessage())
-                       .encode());
-            });
-    }
-
-    /**
-     * Handle player ready status update
-     * PUT /api/session/ready
-     */
-    private void handlePlayerReady(io.vertx.ext.web.RoutingContext ctx) {
-        JsonObject body = ctx.body().asJsonObject();
-        
-        if (body == null || !body.containsKey("playerId") || !body.containsKey("isReady")) {
-            ctx.response()
-               .setStatusCode(400)
-               .putHeader("Content-Type", "application/json")
-               .putHeader("Access-Control-Allow-Origin", "*")
-               .end(new JsonObject().put("error", "Player ID and ready status required").encode());
-            return;
-        }
-
-        int playerId = body.getInteger("playerId");
-        boolean isReady = body.getBoolean("isReady");
-        
-        logger.info("Player {} updating ready status to: {}", playerId, isReady);
-
-        gameStateManager.updatePlayerStatus(playerId, isReady)
-            .onSuccess(sessionInfo -> {
-                ctx.response()
-                   .setStatusCode(200)
-                   .putHeader("Content-Type", "application/json")
-                   .putHeader("Access-Control-Allow-Origin", "*")
-                   .end(new JsonObject()
-                       .put("success", true)
-                       .put("session", sessionInfo)
-                       .encode());
-                
-                logger.info("Player {} ready status updated successfully", playerId);
-            })
-            .onFailure(error -> {
-                logger.error("Failed to update ready status for player {}: {}", playerId, error.getMessage());
-                ctx.response()
-                   .setStatusCode(500)
-                   .putHeader("Content-Type", "application/json")
-                   .putHeader("Access-Control-Allow-Origin", "*")
-                   .end(new JsonObject()
-                       .put("success", false)
-                       .put("error", error.getMessage())
-                       .encode());
-            });
-    }
-
-    /**
-     * Handle player leaving session
-     * POST /api/session/leave
-     */
-    private void handleLeaveSession(io.vertx.ext.web.RoutingContext ctx) {
-        JsonObject body = ctx.body().asJsonObject();
-        
-        if (body == null || !body.containsKey("playerId")) {
-            ctx.response()
-               .setStatusCode(400)
-               .putHeader("Content-Type", "application/json")
-               .putHeader("Access-Control-Allow-Origin", "*")
-               .end(new JsonObject().put("error", "Player ID required").encode());
-            return;
-        }
-
-        int playerId = body.getInteger("playerId");
-        logger.info("Player {} leaving session", playerId);
-
-        gameStateManager.removePlayer(playerId)
-            .onSuccess(removed -> {
-                ctx.response()
-                   .setStatusCode(200)
-                   .putHeader("Content-Type", "application/json")
-                   .putHeader("Access-Control-Allow-Origin", "*")
-                   .end(new JsonObject()
-                       .put("success", true)
-                       .put("removed", removed)
-                       .encode());
-                
-                logger.info("Player {} left session", playerId);
-            })
-            .onFailure(error -> {
-                logger.error("Failed to remove player {} from session: {}", playerId, error.getMessage());
-                ctx.response()
-                   .setStatusCode(500)
-                   .putHeader("Content-Type", "application/json")
-                   .putHeader("Access-Control-Allow-Origin", "*")
-                   .end(new JsonObject()
-                       .put("success", false)
-                       .put("error", error.getMessage())
-                       .encode());
-            });
-    }
-
-    /**
-     * Get current session information
-     * GET /api/session/info
-     */
-    private void handleSessionInfo(io.vertx.ext.web.RoutingContext ctx) {
-        JsonObject sessionInfo = gameStateManager.getSessionInfo();
-        
-        ctx.response()
-           .setStatusCode(200)
-           .putHeader("Content-Type", "application/json")
-           .putHeader("Access-Control-Allow-Origin", "*")
-           .end(new JsonObject()
-               .put("success", true)
-               .put("session", sessionInfo)
-               .encode());
-    }
 
    
 }
