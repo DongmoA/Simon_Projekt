@@ -163,6 +163,13 @@ function handleGameStatus(data) {
 function handleGameSequence(data) {
     if (data.gameId !== gameState.currentGameId) return;
     
+    // Check if this player is still active in the game
+    if (data.activePlayers && !data.activePlayers.includes(controllerId)) {
+        console.log(`❌ Player ${controllerId} not in active players list - ignoring sequence`);
+        updateLCD('You are eliminated', 'No more sequences', 'Game Over');
+        return;
+    }
+    
     gameState.currentSequence = data.sequence;
     gameState.currentRound = data.round;
     gameState.playerPosition = 0;
@@ -180,6 +187,12 @@ function handleGameSequence(data) {
 function handleGameTimer(data) {
     const seconds = data.seconds;
     const timerType = data.type;
+    
+    // Check if this player is still active in the game
+    if (gameState.gameStatus === 'FINISHED' || gameState.isInputPhase === false) {
+        console.log(`❌ Player ${controllerId} not active - ignoring timer`);
+        return;
+    }
     
     switch (timerType) {
         case 'memorization':
@@ -213,12 +226,17 @@ function handleGameResults(data) {
             line2 = 'You are';
             line3 = 'ELIMINATED!';
             gameState.isInputPhase = false;
+            gameState.gameStatus = 'FINISHED'; // Mark game as finished for this player
+            console.log(`💀 Player ${controllerId} eliminated - game over`);
         }
         
         updateLCD(message, line2, line3);
     } else {
         // Final results
         updateLCD('GAME OVER!', `Winner: ${data.winner}`, `${data.totalRounds} rounds`);
+        gameState.gameStatus = 'FINISHED';
+        gameState.isInputPhase = false;
+        console.log('🏁 Game completely finished');
     }
 }
 
@@ -257,6 +275,8 @@ function handlePlayerFeedback(data) {
             showFeedback('💀 Eliminated!', 'red');
             updateLCD('ELIMINATED!', message, 'Game Over');
             gameState.isInputPhase = false;
+            gameState.gameStatus = 'FINISHED'; // Mark game as finished
+            console.log(`💀 Player ${controllerId} eliminated via feedback`);
             break;
             
         case 'timeout':
@@ -279,6 +299,13 @@ function handlePlayerStatus(data) {
 function publishPlayerInput(color) {
     if (!gameState.isInputPhase) {
         console.log('⚠️ Not in input phase, ignoring click');
+        return;
+    }
+    
+    // Check if player is eliminated or game is finished
+    if (gameState.gameStatus === 'FINISHED') {
+        console.log('❌ Game is finished - cannot send input');
+        updateLCD('Game Over', 'No more inputs', '');
         return;
     }
     

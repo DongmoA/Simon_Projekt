@@ -87,12 +87,27 @@ public class MqttService {
      * Publishes game sequence for current round
      */
     public void publishGameSequence(String gameId, int round, List<String> sequence, int displaySpeed) {
+        publishGameSequence(gameId, round, sequence, displaySpeed, null);
+    }
+    
+    /**
+     * Publishes game sequence for current round with active players filter
+     */
+    public void publishGameSequence(String gameId, int round, List<String> sequence, int displaySpeed, List<String> activePlayers) {
         JsonObject message = new JsonObject()
             .put("gameId", gameId)
             .put("round", round)
             .put("sequence", new JsonArray(sequence))
             .put("displaySpeed", displaySpeed)
             .put("timestamp", Instant.now().toString());
+            
+        // Add active players list if provided
+        if (activePlayers != null && !activePlayers.isEmpty()) {
+            message.put("activePlayers", new JsonArray(activePlayers));
+            logger.info("🎯 Publishing sequence to {} active players: {}", activePlayers.size(), activePlayers);
+        } else {
+            logger.info("📤 Publishing sequence to all players (no active players filter)");
+        }
             
         publishMessage(MqttTopics.GAME_SEQUENCE, message, MqttQoS.EXACTLY_ONCE);
         logger.info("🔄 Game sequence published: Round {} - {}", round, sequence);

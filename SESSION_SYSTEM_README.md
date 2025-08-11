@@ -199,3 +199,4 @@ Pour améliorer le système :
 ---
 
 **Note**: Ce système est conçu pour être robuste et récupérer automatiquement des erreurs de connexion. En cas de problème, vérifiez d'abord les logs et utilisez les outils de debug.
+

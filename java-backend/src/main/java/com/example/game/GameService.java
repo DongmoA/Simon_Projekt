@@ -6,6 +6,7 @@ import java.util.Random;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.Arrays;
+import java.util.stream.Collectors;
 
 import io.vertx.core.AbstractVerticle;
 import io.vertx.core.eventbus.EventBus;
@@ -113,6 +114,12 @@ public class GameService extends AbstractVerticle {
             handlePlayerTimeout(data);
         });
         
+        // ✅ Player elimination from MQTT heartbeat monitoring
+        eventBus.consumer("game.player.eliminated", msg -> {
+            JsonObject data = (JsonObject) msg.body();
+            handlePlayerElimination(data);
+        });
+        
         // Player status updates
         eventBus.consumer("game.player.status.update", msg -> {
             JsonObject data = (JsonObject) msg.body();
@@ -182,6 +189,13 @@ public class GameService extends AbstractVerticle {
         // Initialize player data
         initializePlayerData();
         
+        // VÉRIFICATION SUPPLÉMENTAIRE: S'assurer qu'il y a encore des joueurs actifs
+        if (getActivePlayerCount() <= 0) {
+            logger.error("💀 CRITICAL: No active players detected in startGame - ending game immediately");
+            endGame(null);
+            return;
+        }
+        
         // Publish game status
         publishGameStatus();
         publishPlayersList();
@@ -196,11 +210,33 @@ public class GameService extends AbstractVerticle {
      * Start a new round
      */
     private void startNewRound() {
+        // Check if there are any active players before starting new round
+        int activePlayers = getActivePlayerCount();
+        if (activePlayers <= 0) {
+            logger.warn("❌ No active players remaining - cannot start new round");
+            endGame(null); // End game with no winner
+            return;
+        }
+        
+        // Vérification supplémentaire de sécurité
+        if (activePlayers == 0) {
+            logger.error("💀 CRITICAL: No active players detected - ending game immediately");
+            endGame(null);
+            return;
+        }
+        
+        // VÉRIFICATION SUPPLÉMENTAIRE: S'assurer qu'il y a encore des joueurs actifs
+        if (getActivePlayerCount() <= 0) {
+            logger.error("💀 CRITICAL: Double-check failed - no active players in startNewRound - ending game immediately");
+            endGame(null);
+            return;
+        }
+        
         currentRound++;
         
-        logger.info("🎯 Starting round {} for game {}", currentRound, currentGameId);
+        logger.info("🎯 Starting round {} for game {} with {} active players", currentRound, currentGameId, activePlayers);
         
-        // Reset player positions for new round
+        // Reset player positions for new round (only for active players)
         playerCurrentPosition.clear();
         playerResponseTimes.clear();
         
@@ -212,12 +248,13 @@ public class GameService extends AbstractVerticle {
         
         logger.info("🎨 Generated sequence for round {}: {}", currentRound, colorSequence);
         
-        // Publish sequence to all players via MQTT
+        // Publish sequence ONLY to active players via MQTT
         JsonObject sequenceData = new JsonObject()
             .put("gameId", currentGameId)
             .put("round", currentRound)
             .put("sequence", new JsonArray(colorSequence))
-            .put("displaySpeed", SEQUENCE_DISPLAY_TIME);
+            .put("displaySpeed", SEQUENCE_DISPLAY_TIME)
+            .put("activePlayers", getActivePlayerIds()); // Add list of active players
             
         logger.info("📤 Publishing sequence to EventBus: simon.game.sequence - {}", sequenceData.encode());
         vertx.eventBus().publish("simon.game.sequence", sequenceData);
@@ -233,13 +270,35 @@ public class GameService extends AbstractVerticle {
             startInputPhase();
         });
         
-        logger.info("🔄 Round {} started - Sequence: {}", currentRound, colorSequence);
+        logger.info("🔄 Round {} started - Sequence: {} - Active players: {}", currentRound, colorSequence, activePlayers);
     }
     
     /**
      * Start input phase where players enter their sequence
      */
     private void startInputPhase() {
+        // Check if there are still active players before starting input phase
+        int activePlayers = getActivePlayerCount();
+        if (activePlayers <= 0) {
+            logger.warn("❌ No active players remaining - ending round early");
+            endRound("no_active_players");
+            return;
+        }
+        
+        // Vérification supplémentaire de sécurité
+        if (activePlayers == 0) {
+            logger.error("💀 CRITICAL: No active players detected in input phase - ending game immediately");
+            endGame(null);
+            return;
+        }
+        
+        // VÉRIFICATION SUPPLÉMENTAIRE: S'assurer qu'il y a encore des joueurs actifs
+        if (getActivePlayerCount() <= 0) {
+            logger.error("💀 CRITICAL: Double-check failed - no active players in input phase - ending game immediately");
+            endGame(null);
+            return;
+        }
+        
         publishGameTimer(INPUT_TIMEOUT / 1000, "input");
         
         // Set timeout to end round automatically
@@ -247,7 +306,7 @@ public class GameService extends AbstractVerticle {
             endRound("timeout");
         });
         
-        logger.info("⌨️ Input phase started for round {}", currentRound);
+        logger.info("⌨️ Input phase started for round {} with {} active players", currentRound, activePlayers);
     }
     
     /**
@@ -273,6 +332,13 @@ public class GameService extends AbstractVerticle {
             return;
         }
         
+        // VÉRIFICATION SUPPLÉMENTAIRE: S'assurer qu'il y a encore des joueurs actifs
+        if (getActivePlayerCount() <= 0) {
+            logger.error("💀 CRITICAL: No active players detected in handlePlayerInput - ending game immediately");
+            endGame(null);
+            return;
+        }
+        
         // Validate the input
         int colorInt = mapColorToInt(color);
         boolean isCorrect = checkSequence(colorInt, position);
@@ -282,7 +348,6 @@ public class GameService extends AbstractVerticle {
         playerResponseTimes.put(playerId, playerResponseTimes.getOrDefault(playerId, 0L) + responseTime);
         
         if (isCorrect) {
-            // Correct input
             publishPlayerFeedback(playerId, "correct", "Good! Continue...", position);
             
             // Check if player completed the sequence
@@ -304,6 +369,13 @@ public class GameService extends AbstractVerticle {
      * Validate player input (called from MQTT)
      */
     private void validatePlayerInput(JsonObject inputData) {
+        // VÉRIFICATION SUPPLÉMENTAIRE: S'assurer qu'il y a encore des joueurs actifs
+        if (getActivePlayerCount() <= 0) {
+            logger.error("💀 CRITICAL: No active players detected in validatePlayerInput - ending game immediately");
+            endGame(null);
+            return;
+        }
+        
         handlePlayerInput(inputData); // Same logic as handlePlayerInput
     }
     
@@ -315,6 +387,13 @@ public class GameService extends AbstractVerticle {
             .filter(p -> p.status == PlayerStatus.ACTIVE)
             .count();
             
+        // VÉRIFICATION SUPPLÉMENTAIRE: S'assurer qu'il y a encore des joueurs actifs
+        if (activePlayers <= 0) {
+            logger.error("💀 CRITICAL: No active players detected in checkRoundCompletion - ending game immediately");
+            endGame(null);
+            return;
+        }
+        
         long completedPlayers = playerCurrentPosition.entrySet().stream()
             .filter(entry -> {
                 String playerId = entry.getKey();
@@ -362,21 +441,51 @@ public class GameService extends AbstractVerticle {
         // Publish round results
         publishRoundResults(eliminated, remaining, roundWinner);
         
-        // Check game end conditions
-        if (remaining.size() <= 1) {
-            endGame(remaining.isEmpty() ? null : remaining.get(0));
+        // Check game end conditions - CORRECTION CRITIQUE
+        if (remaining.isEmpty()) {
+            // Tous les joueurs éliminés - fin de jeu immédiate
+            logger.info("💀 All players eliminated - ending game immediately");
+            endGame(null);
+            return; // IMPORTANT: Arrêter ici pour éviter de continuer
+        } else if (remaining.size() == 1) {
+            // Un seul joueur restant - il gagne
+            logger.info("🏁 Game ending - only 1 player remaining: {}", remaining.get(0));
+            endGame(remaining.get(0));
+            return; // IMPORTANT: Arrêter ici pour éviter de continuer
+        } else if (reason.equals("no_active_players")) {
+            // All players eliminated during round - end game immediately
+            logger.info("💀 All players eliminated during round - ending game");
+            endGame(null);
+            return; // IMPORTANT: Arrêter ici pour éviter de continuer
         } else {
+            // VÉRIFICATION SUPPLÉMENTAIRE: S'assurer qu'il y a encore des joueurs actifs
+            int activeCount = getActivePlayerCount();
+            if (activeCount <= 0) {
+                logger.error("💀 CRITICAL: No active players detected in endRound - ending game immediately");
+                endGame(null);
+                return; // IMPORTANT: Arrêter ici pour éviter de continuer
+            }
+            
             // Continue to next round after delay
+            logger.info("🔄 Continuing to next round with {} active players", remaining.size());
             vertx.setTimer(3000, id -> startNewRound());
         }
         
-        logger.info("📊 Round {} ended - Remaining: {}, Eliminated: {}", currentRound, remaining.size(), eliminated.size());
+        logger.info("📊 Round {} ended - Remaining: {}, Eliminated: {} - Reason: {}", currentRound, remaining.size(), eliminated.size(), reason);
     }
     
     /**
      * End the game
      */
     private void endGame(String winner) {
+        // VÉRIFICATION SUPPLÉMENTAIRE: S'assurer qu'il y a encore des joueurs actifs
+        if (getActivePlayerCount() <= 0) {
+            logger.error("💀 CRITICAL: No active players detected in endGame - ending game immediately");
+            // Ne pas appeler endGame récursivement pour éviter les boucles infinies
+            gameState = GameState.FINISHED;
+            return;
+        }
+        
         gameState = GameState.FINISHED;
         
         // Publish final results
@@ -393,6 +502,13 @@ public class GameService extends AbstractVerticle {
      * Stop the game
      */
     private void stopGame(String reason) {
+        // VÉRIFICATION SUPPLÉMENTAIRE: S'assurer qu'il y a encore des joueurs actifs
+        if (getActivePlayerCount() <= 0) {
+            logger.error("💀 CRITICAL: No active players detected in stopGame - ending game immediately");
+            endGame(null);
+            return;
+        }
+        
         gameState = GameState.FINISHED;
         publishGameStatus();
         
@@ -405,6 +521,13 @@ public class GameService extends AbstractVerticle {
      * Reset game state
      */
     private void resetGame() {
+        // VÉRIFICATION SUPPLÉMENTAIRE: S'assurer qu'il y a encore des joueurs actifs
+        if (getActivePlayerCount() <= 0) {
+            logger.error("💀 CRITICAL: No active players detected in resetGame - ending game immediately");
+            endGame(null);
+            return;
+        }
+        
         currentGameId = null;
         currentRound = 0;
         gameState = GameState.WAITING;
@@ -425,6 +548,12 @@ public class GameService extends AbstractVerticle {
         String status = data.getString("status");
         
         if ("connected".equals(status)) {
+            // VÉRIFICATION SUPPLÉMENTAIRE: S'assurer qu'il y a encore des joueurs actifs
+            if (getActivePlayerCount() <= 0) {
+                logger.error("💀 CRITICAL: No active players detected in handlePlayerConnection - ending game immediately");
+                endGame(null);
+                return;
+            }
             handlePlayerJoin(data);
         } else if ("disconnected".equals(status)) {
             handlePlayerLeave(data);
@@ -446,6 +575,13 @@ public class GameService extends AbstractVerticle {
         publishPlayersList();
         publishGameStatus();
         
+        // VÉRIFICATION SUPPLÉMENTAIRE: S'assurer qu'il y a encore des joueurs actifs
+        if (getActivePlayerCount() <= 0) {
+            logger.error("💀 CRITICAL: No active players detected in handlePlayerJoin - ending game immediately");
+            endGame(null);
+            return;
+        }
+        
         logger.info("👤 Player {} joined game", username);
     }
     
@@ -465,6 +601,13 @@ public class GameService extends AbstractVerticle {
                 endGame(null);
             }
             
+            // VÉRIFICATION SUPPLÉMENTAIRE: S'assurer qu'il y a encore des joueurs actifs
+            if (getActivePlayerCount() <= 0) {
+                logger.error("💀 CRITICAL: No active players detected in handlePlayerLeave - ending game immediately");
+                endGame(null);
+                return;
+            }
+            
             logger.info("👋 Player {} left game", removed.username);
         }
     }
@@ -479,13 +622,50 @@ public class GameService extends AbstractVerticle {
             case "no_input" -> "no_input";
             case "incomplete_sequence" -> "incomplete_sequence";
             case "input_timeout" -> "timeout";
+            case "mqtt_heartbeat_timeout" -> "mqtt_timeout";
             default -> "timeout";
         };
         
         logger.info("⏰ Player {} timeout - reason: {}, position: {}", 
                    playerId, reason, sequencePosition);
         
-        eliminatePlayer(playerId, eliminationReason);
+        // VÉRIFICATION SUPPLÉMENTAIRE: S'assurer qu'il y a encore des joueurs actifs
+        if (getActivePlayerCount() <= 0) {
+            logger.error("💀 CRITICAL: No active players detected in handlePlayerTimeout - ending game immediately");
+            endGame(null);
+            return;
+        }
+        
+        // ✅ Pour les timeouts MQTT, synchroniser avec le GameStateManager
+        if ("mqtt_heartbeat_timeout".equals(reason)) {
+            try {
+                // Vérifier si le joueur est encore dans la session
+                if (gameStateManager.hasPlayer(Integer.parseInt(playerId))) {
+                    logger.info("🔄 Synchronizing MQTT timeout with GameStateManager for player {}", playerId);
+                    gameStateManager.removePlayer(Integer.parseInt(playerId))
+                        .onSuccess(result -> {
+                            logger.info("✅ Player {} removed from GameStateManager after MQTT timeout", playerId);
+                            // Maintenant éliminer le joueur du jeu
+                            eliminatePlayer(playerId, eliminationReason);
+                        })
+                        .onFailure(err -> {
+                            logger.error("❌ Failed to remove player {} from GameStateManager: {}", playerId, err.getMessage());
+                            // Éliminer quand même le joueur du jeu
+                            eliminatePlayer(playerId, eliminationReason);
+                        });
+                } else {
+                    logger.info("ℹ️ Player {} not found in GameStateManager, proceeding with elimination", playerId);
+                    eliminatePlayer(playerId, eliminationReason);
+                }
+            } catch (Exception e) {
+                logger.error("❌ Error synchronizing MQTT timeout for player {}: {}", playerId, e.getMessage());
+                // En cas d'erreur, éliminer quand même le joueur
+                eliminatePlayer(playerId, eliminationReason);
+            }
+        } else {
+            // Pour les autres types de timeout, procéder normalement
+            eliminatePlayer(playerId, eliminationReason);
+        }
     }
     
     private void handlePlayerStatusUpdate(JsonObject data) {
@@ -496,11 +676,26 @@ public class GameService extends AbstractVerticle {
         if (playerData != null) {
             logger.debug("👤 Player {} status updated to: {}", playerData.username, status);
         }
+        
+        // VÉRIFICATION SUPPLÉMENTAIRE: S'assurer qu'il y a encore des joueurs actifs
+        if (getActivePlayerCount() <= 0) {
+            logger.error("💀 CRITICAL: No active players detected in handlePlayerStatusUpdate - ending game immediately");
+            endGame(null);
+            return;
+        }
     }
     
     private void handlePlayerElimination(JsonObject data) {
         String playerId = data.getString("playerId");
         String reason = data.getString("reason", "unknown");
+        
+        // VÉRIFICATION SUPPLÉMENTAIRE: S'assurer qu'il y a encore des joueurs actifs
+        if (getActivePlayerCount() <= 0) {
+            logger.error("💀 CRITICAL: No active players detected in handlePlayerElimination - ending game immediately");
+            endGame(null);
+            return;
+        }
+        
         eliminatePlayer(playerId, reason);
     }
     
@@ -509,7 +704,7 @@ public class GameService extends AbstractVerticle {
         if (playerData == null) {
             return;
         }
-        
+
         playerData.status = PlayerStatus.ELIMINATED;
         
         // Send elimination feedback
@@ -518,6 +713,7 @@ public class GameService extends AbstractVerticle {
             case "timeout" -> "Time's up! You're eliminated.";
             case "no_input" -> "No input detected! You're eliminated.";
             case "incomplete_sequence" -> "Incomplete sequence! You're eliminated.";
+            case "mqtt_timeout" -> "Connection lost! You're eliminated.";
             default -> "You've been eliminated.";
         };
         
@@ -525,19 +721,27 @@ public class GameService extends AbstractVerticle {
         
         logger.info("❌ Player {} eliminated: {}", playerData.username, reason);
         
-        // Check if game should end
+        // Check if game should end - CORRECTION CRITIQUE
         int activeCount = getActivePlayerCount();
         logger.info("🔍 Active players remaining: {}", activeCount);
         
         if (activeCount <= 0) {
-            // Tous les joueurs éliminés - fin de jeu sans gagnant
-            logger.info("🏁 All players eliminated - ending game");
+            // Tous les joueurs éliminés - fin de jeu immédiate
+            logger.info("💀 All players eliminated - ending game immediately");
             endGame(null);
+            return; // IMPORTANT: Arrêter ici pour éviter de continuer
         } else if (activeCount == 1) {
             // Un seul joueur restant - il gagne
             String winner = getLastActivePlayer();
-            logger.info("🏆 Only one player remaining - {} wins!", winner);
-            endGame(winner);
+            if (winner != null) {
+                logger.info("🏆 Only one player remaining - {} wins!", winner);
+                endGame(winner);
+                return; // IMPORTANT: Arrêter ici pour éviter de continuer
+            } else {
+                logger.error("💀 CRITICAL: No active players found but count > 0 - ending game");
+                endGame(null);
+                return; // IMPORTANT: Arrêter ici pour éviter de continuer
+            }
         } else {
             // Plusieurs joueurs restants - le jeu continue
             logger.info("🎮 Game continues with {} active players", activeCount);
@@ -559,6 +763,13 @@ public class GameService extends AbstractVerticle {
             PlayerGameData gameData = new PlayerGameData(username);
             playerGameData.put(playerId, gameData);
         }
+        
+        // VÉRIFICATION SUPPLÉMENTAIRE: S'assurer qu'il y a encore des joueurs actifs
+        if (getActivePlayerCount() <= 0) {
+            logger.error("💀 CRITICAL: No active players detected in initializePlayerData - ending game immediately");
+            endGame(null);
+            return;
+        }
     }
     
     private int getActivePlayerCount() {
@@ -568,6 +779,13 @@ public class GameService extends AbstractVerticle {
     }
     
     private String getLastActivePlayer() {
+        // VÉRIFICATION SUPPLÉMENTAIRE: S'assurer qu'il y a encore des joueurs actifs
+        if (getActivePlayerCount() <= 0) {
+            logger.error("💀 CRITICAL: No active players detected in getLastActivePlayer - ending game immediately");
+            endGame(null);
+            return null; // Retourner null pour éviter les erreurs
+        }
+        
         return playerGameData.entrySet().stream()
             .filter(entry -> entry.getValue().status == PlayerStatus.ACTIVE)
             .map(Map.Entry::getKey)
@@ -575,7 +793,31 @@ public class GameService extends AbstractVerticle {
             .orElse(null);
     }
     
+    /**
+     * Get list of active player IDs
+     */
+    private List<String> getActivePlayerIds() {
+        // VÉRIFICATION SUPPLÉMENTAIRE: S'assurer qu'il y a encore des joueurs actifs
+        if (getActivePlayerCount() <= 0) {
+            logger.error("💀 CRITICAL: No active players detected in getActivePlayerIds - ending game immediately");
+            endGame(null);
+            return new ArrayList<>(); // Retourner une liste vide pour éviter les erreurs
+        }
+        
+        return playerGameData.entrySet().stream()
+            .filter(entry -> entry.getValue().status == PlayerStatus.ACTIVE)
+            .map(Map.Entry::getKey)
+            .collect(Collectors.toList());
+    }
+    
     private int calculateMemorizationTime() {
+        // VÉRIFICATION SUPPLÉMENTAIRE: S'assurer qu'il y a encore des joueurs actifs
+        if (getActivePlayerCount() <= 0) {
+            logger.error("💀 CRITICAL: No active players detected in calculateMemorizationTime - ending game immediately");
+            endGame(null);
+            return 0; // Retourner 0 pour éviter les erreurs
+        }
+        
         // 1 second per color + 1 second buffer
         return currentSequence.size() * SEQUENCE_DISPLAY_TIME / 1000 + 1;
     }
@@ -586,6 +828,13 @@ public class GameService extends AbstractVerticle {
      * Map color string to integer
      */
     public int mapColorToInt(String color) {
+        // VÉRIFICATION SUPPLÉMENTAIRE: S'assurer qu'il y a encore des joueurs actifs
+        if (getActivePlayerCount() <= 0) {
+            logger.error("💀 CRITICAL: No active players detected in mapColorToInt - ending game immediately");
+            endGame(null);
+            return -1; // Retourner -1 pour éviter les erreurs
+        }
+        
         return switch (color.toLowerCase()) {
             case "red" -> 0;
             case "blue" -> 1;
@@ -599,6 +848,13 @@ public class GameService extends AbstractVerticle {
      * Generate sequence (add one more color)
      */
     private void generateSequence() {
+        // VÉRIFICATION SUPPLÉMENTAIRE: S'assurer qu'il y a encore des joueurs actifs
+        if (getActivePlayerCount() <= 0) {
+            logger.error("💀 CRITICAL: No active players detected in generateSequence - ending game immediately");
+            endGame(null);
+            return;
+        }
+        
         int val = random.nextInt(4); // 0 to 3
         currentSequence.add(val);
     }
@@ -607,6 +863,13 @@ public class GameService extends AbstractVerticle {
      * Check if received sequence matches at given index
      */
     public boolean checkSequence(int receivedColor, int index) {
+        // VÉRIFICATION SUPPLÉMENTAIRE: S'assurer qu'il y a encore des joueurs actifs
+        if (getActivePlayerCount() <= 0) {
+            logger.error("💀 CRITICAL: No active players detected in checkSequence - ending game immediately");
+            endGame(null);
+            return false; // Retourner false pour éviter les erreurs
+        }
+        
         if (index < 0 || index >= currentSequence.size()) {
             return false;
         }
@@ -617,6 +880,13 @@ public class GameService extends AbstractVerticle {
      * Convert integer sequence to color strings
      */
     private List<String> convertSequenceToColors(List<Integer> sequence) {
+        // VÉRIFICATION SUPPLÉMENTAIRE: S'assurer qu'il y a encore des joueurs actifs
+        if (getActivePlayerCount() <= 0) {
+            logger.error("💀 CRITICAL: No active players detected in convertSequenceToColors - ending game immediately");
+            endGame(null);
+            return new ArrayList<>(); // Retourner une liste vide pour éviter les erreurs
+        }
+        
         String[] colors = {"red", "blue", "yellow", "green"};
         List<String> colorSequence = new ArrayList<>();
         for (int colorInt : sequence) {
@@ -629,6 +899,13 @@ public class GameService extends AbstractVerticle {
      * Reset sequence
      */
     public void reset() {
+        // VÉRIFICATION SUPPLÉMENTAIRE: S'assurer qu'il y a encore des joueurs actifs
+        if (getActivePlayerCount() <= 0) {
+            logger.error("💀 CRITICAL: No active players detected in reset - ending game immediately");
+            endGame(null);
+            return;
+        }
+        
         currentSequence.clear();
         resetGame();
     }
@@ -636,6 +913,13 @@ public class GameService extends AbstractVerticle {
     // ========== MQTT PUBLISHING METHODS ==========
     
     private void publishGameStatus() {
+        // VÉRIFICATION SUPPLÉMENTAIRE: S'assurer qu'il y a encore des joueurs actifs
+        if (getActivePlayerCount() <= 0) {
+            logger.error("💀 CRITICAL: No active players detected in publishGameStatus - ending game immediately");
+            endGame(null);
+            return;
+        }
+        
         JsonObject statusData = new JsonObject()
             .put("gameId", currentGameId != null ? currentGameId : "")
             .put("state", gameState.toString())
@@ -647,6 +931,13 @@ public class GameService extends AbstractVerticle {
     }
     
     private void publishPlayersList() {
+        // VÉRIFICATION SUPPLÉMENTAIRE: S'assurer qu'il y a encore des joueurs actifs
+        if (getActivePlayerCount() <= 0) {
+            logger.error("💀 CRITICAL: No active players detected in publishPlayersList - ending game immediately");
+            endGame(null);
+            return;
+        }
+        
         JsonArray playersArray = new JsonArray();
         
         playerGameData.forEach((playerId, playerData) -> {
@@ -666,6 +957,13 @@ public class GameService extends AbstractVerticle {
     }
     
     private void publishPlayerFeedback(String playerId, String type, String message, int position) {
+        // VÉRIFICATION SUPPLÉMENTAIRE: S'assurer qu'il y a encore des joueurs actifs
+        if (getActivePlayerCount() <= 0) {
+            logger.error("💀 CRITICAL: No active players detected in publishPlayerFeedback - ending game immediately");
+            endGame(null);
+            return;
+        }
+        
         JsonObject feedbackData = new JsonObject()
             .put("playerId", playerId)
             .put("gameId", currentGameId)
@@ -678,6 +976,13 @@ public class GameService extends AbstractVerticle {
     }
     
     private void publishGameTimer(int seconds, String type) {
+        // VÉRIFICATION SUPPLÉMENTAIRE: S'assurer qu'il y a encore des joueurs actifs
+        if (getActivePlayerCount() <= 0) {
+            logger.error("💀 CRITICAL: No active players detected in publishGameTimer - ending game immediately");
+            endGame(null);
+            return;
+        }
+        
         JsonObject timerData = new JsonObject()
             .put("gameId", currentGameId)
             .put("seconds", seconds)
@@ -687,6 +992,13 @@ public class GameService extends AbstractVerticle {
     }
     
     private void publishRoundResults(List<String> eliminated, List<String> remaining, String roundWinner) {
+        // VÉRIFICATION SUPPLÉMENTAIRE: S'assurer qu'il y a encore des joueurs actifs
+        if (getActivePlayerCount() <= 0) {
+            logger.error("💀 CRITICAL: No active players detected in publishRoundResults - ending game immediately");
+            endGame(null);
+            return;
+        }
+        
         JsonObject resultsData = new JsonObject()
             .put("gameId", currentGameId)
             .put("round", currentRound)
@@ -698,6 +1010,13 @@ public class GameService extends AbstractVerticle {
     }
     
     private void publishFinalResults(String winner) {
+        // VÉRIFICATION SUPPLÉMENTAIRE: S'assurer qu'il y a encore des joueurs actifs
+        if (getActivePlayerCount() <= 0) {
+            logger.error("💀 CRITICAL: No active players detected in publishFinalResults - ending game immediately");
+            endGame(null);
+            return;
+        }
+        
         JsonObject finalData = new JsonObject()
             .put("gameId", currentGameId)
             .put("winner", winner)
@@ -707,6 +1026,13 @@ public class GameService extends AbstractVerticle {
     }
     
     private void publishGameError(String type, String message) {
+        // VÉRIFICATION SUPPLÉMENTAIRE: S'assurer qu'il y a encore des joueurs actifs
+        if (getActivePlayerCount() <= 0) {
+            logger.error("💀 CRITICAL: No active players detected in publishGameError - ending game immediately");
+            endGame(null);
+            return;
+        }
+        
         JsonObject errorData = new JsonObject()
             .put("type", type)
             .put("message", message)

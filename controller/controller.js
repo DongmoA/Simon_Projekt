@@ -13,6 +13,18 @@ let isInSession = false; // Nouvelle variable pour tracker l'état de session
 let sessionId = null; // ID de la session actuelle
 let pendingRequests = new Map(); // Pour tracker les requêtes en cours
 
+// ========== SYSTÈME DE SCORE AVANCÉ (90% SÉQUENCES + 10% VITESSE) ==========
+let sequenceScore = 0;        // Score basé sur les bonnes séquences (90%)
+let speedScore = 0;           // Score basé sur la vitesse (10%)
+let totalSequences = 0;       // Nombre total de séquences reçues
+let correctSequences = 0;     // Nombre de séquences correctement complétées
+let totalInputTime = 0;       // Temps total passé en phase d'input
+let inputStartTime = null;    // Début de la phase d'input actuelle
+let lastInputTime = 0;        // Temps du dernier input pour calculer la vitesse
+let fastestInputTime = Infinity; // Temps d'input le plus rapide
+let slowestInputTime = 0;     // Temps d'input le plus lent
+let averageInputTime = 0;     // Temps d'input moyen
+
 // ========== VARIABLES POUR LES SÉQUENCES SIMON ==========
 let currentGameSequence = []; // Séquence actuelle reçue du backend
 let playerSequenceIndex = 0;  // Position du joueur dans la séquence
@@ -23,7 +35,7 @@ let sequenceDisplaySpeed = 1000; // Vitesse d'affichage des séquences (ms)
 // ========== GESTION DES TIMEOUTS ==========
 let inputTimeoutId = null;    // ID du timeout pour la saisie
 let inputTimeoutDuration = 11000; // 11 secondes (1 seconde avant le backend)
-let inputStartTime = null;    // Temps de début de la phase de saisie
+let inputPhaseStartTime = null;    // Temps de début de la phase de saisie
 
 // ========== CONFIGURATION AUDIO SIMON ==========
 const SIMON_AUDIO_CONFIG = {
@@ -229,12 +241,8 @@ async function displaySimonSequence(sequence, speed = null) {
     
     console.log(`[SIMON] Affichage de la séquence:`, sequence);
     
-    // ✅ Message adapté selon le mode (joueur actif vs spectateur)
-    if (gameState === 'spectator') {
-        showMessage('👁️ Spectateur Sequenz', `Runde ${currentRound} - ${sequence.length} Farben (Zuschauer)`, displaySpeed * sequence.length + 1000, 'info');
-    } else {
-        showMessage('👀 Merke dir die Sequenz!', `Runde ${currentRound} - ${sequence.length} Farben`, displaySpeed * sequence.length + 1000, 'info');
-    }
+    // Message pour tous les joueurs actifs
+    showMessage('👀 Merke dir die Sequenz!', `Runde ${currentRound} - ${sequence.length} Farben`, displaySpeed * sequence.length + 1000, 'info');
     
     // Désactiver les clics pendant l'affichage (sauf pour l'audio)
     setQuartersInteractive(false);
@@ -259,12 +267,12 @@ async function displaySimonSequence(sequence, speed = null) {
         // Pause après la séquence
         await sleep(500);
         
-        // ✅ Activer la phase de saisie seulement pour les joueurs actifs
+        // Activer la phase de saisie seulement pour les joueurs actifs
         if (gameState === 'playing') {
             startInputPhase();
-        } else if (gameState === 'spectator') {
-            console.log('[SIMON] 👁️ Mode spectateur - pas de phase de saisie');
-            showMessage('👁️ Spectateur', 'Du schaust zu - andere Spieler sind dran', 3000, 'info');
+        } else if (gameState === 'eliminated') {
+            console.log('[SIMON] 💀 Joueur éliminé - pas de phase de saisie');
+            showMessage('💀 Eliminiert', 'Du bist eliminiert - kein Input möglich', 3000, 'error');
         }
         
     } catch (error) {
@@ -381,13 +389,13 @@ function handleInputTimeout() {
             
             isInputPhase = false;
             setQuartersInteractive(false);
-            gameState = 'spectator';
+            gameState = 'eliminated';
             clearInputTimeout();
             playerSequenceIndex = 0;
             
             // Message d'élimination pour inactivité
             showMessage('❌ Keine Eingabe!', 'Du hast nichts geklickt - Eliminiert!', 5000, 'error');
-            updatePlayerStatus('👁️ Spectateur (Inaktiv)');
+            updatePlayerStatus('💀 Eliminiert (Inaktiv)');
             
             // Signaler au backend
             if (window.mqttService.getConnectionStatus() && isLoggedIn) {
@@ -400,9 +408,9 @@ function handleInputTimeout() {
                 window.mqttService.publish('PLAYER_TIMEOUT', timeoutData);
             }
             
-            // Message d'information sur le mode spectateur
+            // Message d'élimination définitive
             setTimeout(() => {
-                showMessage('👁️ Spectateur Modus', 'Du kannst weiterhin die Sequenzen sehen!', 4000, 'info');
+                showMessage('💀 Eliminiert', 'Du bist aus dem Spiel ausgeschieden', 4000, 'error');
             }, 6000);
             
         } else {
@@ -411,13 +419,13 @@ function handleInputTimeout() {
             
             isInputPhase = false;
             setQuartersInteractive(false);
-            gameState = 'spectator';
+            gameState = 'eliminated';
             clearInputTimeout();
             playerSequenceIndex = 0;
             
             // Message d'élimination pour séquence incomplète
             showMessage('❌ Unvollständig!', `Nur ${playerSequenceIndex}/${sequenceLength} Farben - Eliminiert!`, 5000, 'error');
-            updatePlayerStatus('👁️ Spectateur (Unvollständig)');
+            updatePlayerStatus('💀 Eliminiert (Unvollständig)');
             
             // Signaler au backend
             if (window.mqttService.getConnectionStatus() && isLoggedIn) {
@@ -430,9 +438,9 @@ function handleInputTimeout() {
                 window.mqttService.publish('PLAYER_TIMEOUT', timeoutData);
             }
             
-            // Message d'information sur le mode spectateur
+            // Message d'élimination définitive
             setTimeout(() => {
-                showMessage('👁️ Spectateur Modus', 'Du kannst weiterhin die Sequenzen sehen!', 4000, 'info');
+                showMessage('💀 Eliminiert', 'Du bist aus dem Spiel ausgeschieden', 4000, 'error');
             }, 6000);
         }
     }
@@ -446,8 +454,8 @@ function showInputCountdown(duration) {
     const startTime = Date.now();
     
     const countdownInterval = setInterval(() => {
-        // ✅ Arrêter le countdown si plus en phase d'input OU si éliminé/spectateur
-        if (!isInputPhase || !inputTimeoutId || gameState === 'spectator' || gameState === 'eliminated') {
+        // Arrêter le countdown si plus en phase d'input OU si éliminé
+        if (!isInputPhase || !inputTimeoutId || gameState === 'eliminated') {
             clearInterval(countdownInterval);
             console.log('[COUNTDOWN] 🛑 Arrêt du countdown - phase terminée');
             return;
@@ -862,9 +870,9 @@ quarters.forEach(quarter => {
       return;
     }
     
-    // ✅ En mode spectateur, juste afficher un message informatif
-    if (gameState === 'spectator') {
-      showMessage('👁️ Spectateur Modus', 'Du schaust nur zu - kein Input möglich', 2000, 'info');
+    // En mode éliminé, juste afficher un message informatif
+    if (gameState === 'eliminated') {
+      showMessage('💀 Eliminiert', 'Du bist aus dem Spiel ausgeschieden - kein Input möglich', 2000, 'error');
       return;
     }
     
@@ -920,21 +928,21 @@ quarters.forEach(quarter => {
           showMessage('🎉 Séquence complète!', 'Warte auf Bestätigung...', 2000, 'success');
         }
     } else {
-        // ✅ Couleur incorrecte - élimination immédiate
+        // Couleur incorrecte - élimination immédiate
         console.log(`[SIMON] ❌ Couleur incorrecte - ÉLIMINATION IMMÉDIATE`);
         isInputPhase = false;
         setQuartersInteractive(false);
-        gameState = 'spectator';
+        gameState = 'eliminated';
         clearInputTimeout();
         playerSequenceIndex = 0;
         
         // Message d'élimination immédiate
         showMessage('❌ Falsch! Eliminiert!', `Erwartete: ${expectedColor}, bekommen: ${color}`, 5000, 'error');
-        updatePlayerStatus('👁️ Spectateur (Falsch)');
+        updatePlayerStatus('💀 Eliminiert (Falsch)');
         
-        // Message d'information sur le mode spectateur
+        // Message d'élimination définitive
         setTimeout(() => {
-            showMessage('👁️ Spectateur Modus', 'Du kannst weiterhin die Sequenzen sehen!', 4000, 'info');
+            showMessage('💀 Eliminiert', 'Du bist aus dem Spiel ausgeschieden', 4000, 'error');
         }, 6000);
       }
       
@@ -1168,10 +1176,10 @@ resetBtn.addEventListener('click', () => {
   playerSequenceIndex = 0;
   currentGameSequence = [];
   
-  // ✅ Réinitialiser le statut du joueur (sortir du mode spectateur)
-  if (isLoggedIn && isInSession) {
-    updatePlayerStatus(isReady ? 'Bereit' : 'Wartend');
-  }
+          // Réinitialiser le statut du joueur (sortir du mode éliminé)
+        if (isLoggedIn && isInSession) {
+            updatePlayerStatus(isReady ? 'Bereit' : 'Wartend');
+        }
   
   // Reset du timer et des timeouts
   resetGameTimer();
@@ -1392,32 +1400,32 @@ function handleGameStatus(data) {
                     'error'
                 );
                 
-                // ✅ État final - plus de spectateur
-                gameState = 'finished';
-                isInputPhase = false;
-                isSequenceDisplaying = false;
-                
-                // ✅ Arrêter TOUT
-                stopGameTimer();
-                clearInputTimeout();
-                
-                // ✅ Réactiver l'audio pour les tests
-                setQuartersInteractive(true);
-                
-                // ✅ Réinitialiser les variables de jeu
-                currentGameSequence = [];
-                playerSequenceIndex = 0;
-                
-                if (isLoggedIn && isInSession) {
-                    updatePlayerStatus('🏁 Spiel beendet');
-                }
-                
-                // Proposer un nouveau jeu après un délai
-                setTimeout(() => {
-                    showMessage('🔄 Neues Spiel?', 'Klicke Reset für eine neue Runde!', 10000, 'info');
-                }, 8000);
-                
-                console.log('[SIMON] ✅ Jeu complètement arrêté - aucune séquence ne sera plus affichée');
+                        // État final - plus de spectateur
+        gameState = 'finished';
+        isInputPhase = false;
+        isSequenceDisplaying = false;
+        
+        // Arrêter TOUT
+        stopGameTimer();
+        clearInputTimeout();
+        
+        // Réactiver l'audio pour les tests
+        setQuartersInteractive(true);
+        
+        // Réinitialiser les variables de jeu
+        currentGameSequence = [];
+        playerSequenceIndex = 0;
+        
+        if (isLoggedIn && isInSession) {
+            updatePlayerStatus('🏁 Spiel beendet');
+        }
+        
+        // Proposer un nouveau jeu après un délai
+        setTimeout(() => {
+            showMessage('🔄 Neues Spiel?', 'Klicke Reset für eine neue Runde!', 10000, 'info');
+        }, 8000);
+        
+        console.log('[SIMON] ✅ Jeu complètement arrêté - aucune séquence ne sera plus affichée');
                 break;
         }
     }
@@ -1453,17 +1461,18 @@ function handleGameSequence(data) {
         
         console.log(`[SIMON] Round ${currentRound}: ${data.sequence.length} couleurs`);
         
-        // ✅ S'assurer que le jeu est en état "playing" et que le timer démarre
-        if (gameState !== 'playing' && gameState !== 'spectator') {
+        // S'assurer que le jeu est en état "playing" et que le timer démarre
+        if (gameState !== 'playing' && gameState !== 'eliminated') {
             console.log('[SIMON] ⏰ Démarrage du jeu suite à la réception de la séquence');
             gameState = 'playing';
             startGameTimer();
         }
         
-        // ✅ Afficher la séquence même en mode spectateur
-        if (gameState === 'spectator') {
-            console.log('[SIMON] 👁️ Affichage séquence en mode spectateur');
-            showMessage('👁️ Spectateur', `Round ${currentRound} - Séquence des joueurs actifs`, 3000, 'info');
+        // Ne pas afficher de séquence si le joueur est éliminé
+        if (gameState === 'eliminated') {
+            console.log('[SIMON] 💀 Joueur éliminé - séquence ignorée');
+            showMessage('💀 Eliminiert', 'Du bist aus dem Spiel ausgeschieden', 3000, 'error');
+            return; // Sortir immédiatement, ne pas afficher la séquence
         }
         
         // Afficher la séquence avec effets visuels et sons
@@ -1499,24 +1508,24 @@ function handlePlayerFeedback(data) {
                 showMessage('❌ Falsch! Eliminiert!', message, 5000, 'error');
                 console.log(`[SIMON] Input incorrect à la position ${position} - ÉLIMINATION`);
                 
-                // ✅ ÉLIMINATION IMMÉDIATE sur erreur
+                // ÉLIMINATION IMMÉDIATE sur erreur
                 isInputPhase = false;
                 setQuartersInteractive(false);
-                gameState = 'spectator'; // ✅ Mode spectateur immédiatement
+                gameState = 'eliminated'; // Élimination immédiate
                 clearInputTimeout();
                 
-                // ✅ Afficher le statut d'élimination
-                updatePlayerStatus('👁️ Spectateur (Falsch)');
+                // Afficher le statut d'élimination
+                updatePlayerStatus('💀 Eliminiert (Falsch)');
                 
-                // ✅ Réinitialiser pour la prochaine séquence (mode spectateur)
+                // Réinitialiser pour la prochaine séquence
                 playerSequenceIndex = 0;
                 
-                // Message d'information sur le mode spectateur
+                // Message d'élimination définitive
                 setTimeout(() => {
-                    showMessage('👁️ Spectateur Modus', 'Du kannst weiterhin die Sequenzen sehen!', 4000, 'info');
+                    showMessage('💀 Eliminiert', 'Du bist aus dem Spiel ausgeschieden', 4000, 'error');
                 }, 6000);
                 
-                console.log('[SIMON] ❌ Joueur éliminé pour erreur - passage en mode spectateur');
+                console.log('[SIMON] ❌ Joueur éliminé pour erreur - élimination définitive');
                 break;
                 
             case 'sequence_complete':
@@ -1538,18 +1547,18 @@ function handlePlayerFeedback(data) {
                 setQuartersInteractive(false);
                 clearInputTimeout();
                 
-                // ✅ Vérifier si c'est une élimination générale (tous les joueurs)
+                // Vérifier si c'est une élimination générale (tous les joueurs)
                 // Le backend devrait envoyer FINISHED si tous sont éliminés
-                // En attendant, passer en mode spectateur temporaire
-                gameState = 'spectator';
+                // En attendant, passer en mode éliminé
+                gameState = 'eliminated';
                 
-                // Afficher le statut spectateur (temporaire)
-                updatePlayerStatus('👁️ Spectateur (Eliminiert)');
+                // Afficher le statut éliminé
+                updatePlayerStatus('💀 Eliminiert');
                 
-                // Message d'information - mais peut être interrompu par FINISHED
+                // Message d'élimination définitive
                 setTimeout(() => {
-                    if (gameState === 'spectator') { // Seulement si pas encore FINISHED
-                        showMessage('👁️ Spectateur Modus', 'Du kannst weiterhin die Sequenzen sehen!', 4000, 'info');
+                    if (gameState === 'eliminated') { // Seulement si pas encore FINISHED
+                        showMessage('💀 Eliminiert', 'Du bist aus dem Spiel ausgeschieden', 4000, 'error');
                     }
                 }, 6000);
                 break;
@@ -1560,18 +1569,18 @@ function handlePlayerFeedback(data) {
                 isInputPhase = false;
                 setQuartersInteractive(false);
                 
-                // ✅ Le backend a confirmé le timeout - passer en mode spectateur
-                gameState = 'spectator';
-                // ✅ GARDER le timer pour continuer à voir les séquences
-                // stopGameTimer(); // ← Commenté pour rester spectateur
+                // Le backend a confirmé le timeout - passer en mode éliminé
+                gameState = 'eliminated';
+                // Arrêter le timer car le joueur est éliminé
+                stopGameTimer();
                 clearInputTimeout();
                 
-                // Afficher le statut spectateur
-                updatePlayerStatus('👁️ Spectateur (Timeout)');
+                // Afficher le statut éliminé
+                updatePlayerStatus('💀 Eliminiert (Timeout)');
                 
-                // Message d'information sur le mode spectateur
+                // Message d'élimination définitive
                 setTimeout(() => {
-                    showMessage('👁️ Spectateur Modus', 'Du kannst weiterhin die Sequenzen sehen!', 4000, 'info');
+                    showMessage('💀 Eliminiert', 'Du bist aus dem Spiel ausgeschieden', 4000, 'error');
                 }, 4000);
                 break;
                 
@@ -2102,11 +2111,11 @@ if (window.location.hostname === 'localhost' || window.location.hostname === '12
             handleGameResults(mockResults, 'final');
         };
         
-        window.debugController.testSpectatorSequence = () => {
-            console.log('[TEST] Test séquence en mode spectateur...');
+        window.debugController.testEliminationSequence = () => {
+            console.log('[TEST] Test séquence après élimination...');
             // D'abord simuler l'élimination
             window.debugController.testElimination();
-            // Puis envoyer une séquence
+            // Puis envoyer une séquence (qui devrait être ignorée)
             setTimeout(() => {
                 window.debugController.testGameSequence();
             }, 2000);
@@ -2201,7 +2210,7 @@ if (window.location.hostname === 'localhost' || window.location.hostname === '12
         console.log('  - window.debugController.testGameSequence() : Test de réception de séquence');
         console.log('  - window.debugController.testElimination() : Test d\'élimination');
         console.log('  - window.debugController.testGameEnd() : Test de fin de jeu');
-        console.log('  - window.debugController.testSpectatorSequence() : Test mode spectateur');
+        console.log('  - window.debugController.testEliminationSequence() : Test séquence après élimination');
         console.log('  - window.debugController.testWrongColor() : Test couleur incorrecte');
         console.log('  - window.debugController.testCorrectSequence() : Test validation correcte');
         console.log('  - window.debugController.testNoInput() : Test aucune saisie');

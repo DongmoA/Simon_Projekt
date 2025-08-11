@@ -4,6 +4,7 @@ import java.util.Map;
 import java.util.HashMap;
 import java.util.Set;
 import java.util.HashSet;
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.slf4j.Logger;
@@ -88,11 +89,21 @@ public class MqttController {
             logger.info("📥 EventBus sequence received: {}", data.encode());
             
             try {
+                // Extract active players list if available
+                List<String> activePlayers = null;
+                if (data.containsKey("activePlayers")) {
+                    activePlayers = data.getJsonArray("activePlayers").getList();
+                    logger.info("🎯 Publishing sequence to {} active players: {}", activePlayers.size(), activePlayers);
+                } else {
+                    logger.warn("⚠️ No active players list in sequence data - publishing to all");
+                }
+                
                 mqttService.publishGameSequence(
                     data.getString("gameId"),
                     data.getInteger("round"),
                     data.getJsonArray("sequence").getList(),
-                    data.getInteger("displaySpeed", 1000)
+                    data.getInteger("displaySpeed", 1000),
+                    activePlayers
                 );
                 logger.info("✅ Sequence successfully published via MQTT");
             } catch (Exception e) {
@@ -787,11 +798,35 @@ public class MqttController {
                 lastHeartbeat.remove(playerId);
                 connectedPlayers.entrySet().removeIf(entry -> entry.getValue().equals(playerId));
                 
-                // Notify game logic about timeout
+                // ✅ NOTIFICATION DIRECTE AU GAME STATE MANAGER
+                try {
+                    GameStateManager gsm = GameStateManager.getInstance(vertx);
+                    if (gsm.hasPlayer(Integer.parseInt(playerId))) {
+                        logger.info("🔄 Notifying GameStateManager about player {} timeout", playerId);
+                        gsm.removePlayer(Integer.parseInt(playerId))
+                            .onSuccess(result -> {
+                                logger.info("✅ Player {} timeout handled by GameStateManager", playerId);
+                            })
+                            .onFailure(err -> {
+                                logger.error("❌ Failed to handle player {} timeout in GameStateManager: {}", playerId, err.getMessage());
+                            });
+                    }
+                } catch (Exception e) {
+                    logger.error("❌ Error notifying GameStateManager about player {} timeout: {}", playerId, e.getMessage());
+                }
+                
+                // Notify game logic about timeout via EventBus
                 JsonObject disconnectData = new JsonObject()
                     .put("playerId", playerId)
-                    .put("reason", "timeout");
+                    .put("reason", "mqtt_heartbeat_timeout")
+                    .put("timestamp", now);
                 eventBus.publish("game.player.timeout", disconnectData);
+                
+                // ✅ NOTIFICATION DIRECTE AU GAME SERVICE
+                eventBus.publish("game.player.eliminated", new JsonObject()
+                    .put("playerId", playerId)
+                    .put("reason", "mqtt_heartbeat_timeout")
+                    .put("timestamp", now));
             });
             
             if (!inactivePlayers.isEmpty()) {
