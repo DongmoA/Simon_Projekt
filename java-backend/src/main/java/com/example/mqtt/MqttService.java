@@ -161,7 +161,7 @@ public class MqttService {
             logger.info("🚀 Game start command send");
             if (controllers.size() >= 2) {
                 // Auto-démarrage si assez de contrôleurs
-                handleGameStart();
+               // handleGameStart();
             }
         } else {
             logger.info("❌ Game failed with {} controllers, gamestate: {}", 
@@ -313,6 +313,9 @@ public class MqttService {
                 .put("totalTime", String.format("%.3fs", data.getTotalGameTime() / 1000.0))
                 // ✅ CORRECTION 3 : finalPosition = vrai ranking (1, 2, 3...)
                 .put("finalPosition", data.getFinalPosition())
+                // ✅ NOUVEAU : Informations détaillées de progression
+                .put("completedRounds", data.getCompletedSequences())
+                .put("totalMoves", data.getTotalMoves())
                 // ✅ CORRECTION 4 : Indiquer si c'est le gagnant
                 .put("isWinner", data.controllerId.equals(winnerId));
             
@@ -349,6 +352,8 @@ public class MqttService {
         
         return winner;
     }
+    
+
     
     /**
      * Publier un message MQTT - Version avec debug
