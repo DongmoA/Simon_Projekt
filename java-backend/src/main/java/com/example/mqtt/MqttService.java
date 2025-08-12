@@ -19,14 +19,12 @@ import java.util.Set;
  * MQTT Service - Intégration avec GameService
  */
 public class MqttService {
-    // CORRECTION 1: Utiliser org.slf4j.Logger au lieu de java.util.logging.Logger
     private static final Logger logger = LoggerFactory.getLogger(MqttService.class);
     
     private final PlayerService playerService;
     private final GameService gameService;
     private final MqttClient mqttClient;
     
-    // CORRECTION 2: Déclarer la variable registeredControllers manquante
     private final List<String> registeredControllers = new ArrayList<>();
     
    public MqttService(Vertx vertx, MqttClient mqttClient) {
@@ -45,7 +43,6 @@ public class MqttService {
      * Handle controller ready message
      */
     public void handleControllerReady(String controllerId, boolean isReady) {
-        // CORRECTION 3: Utiliser logger.info avec un seul argument formaté
         logger.info("Controller {} ready status: {}", controllerId, isReady);
         
         if (isReady) {
@@ -67,7 +64,7 @@ public class MqttService {
         if (register) {
             playerService.addControllers(controllerId);
             controllers.add(controllerId);
-            registeredControllers.add(controllerId); // Ajouter aussi à registeredControllers
+            registeredControllers.add(controllerId);
             logger.info("🎮 {} has registered", controllerId);
             checkAndStartGame();
             // Envoyer confirmation d'enregistrement
@@ -76,7 +73,7 @@ public class MqttService {
         } else {
             playerService.removeControllers(controllerId);
             controllers.remove(controllerId);
-            registeredControllers.remove(controllerId); // Retirer aussi de registeredControllers
+            registeredControllers.remove(controllerId);
             logger.info("{} has logged out", controllerId);
             
             sendRegistrationConfirmation(controllerId, false);
@@ -92,7 +89,6 @@ public class MqttService {
             int position = inputData.getInteger("position");
             long executionTime = inputData.getLong("executionTime");
             
-            // CORRECTION 4: Formater le message en une seule chaîne
             logger.info("🎮 Processing input from {}: {} at position {} ({}ms)", 
                 controllerId, color, position, executionTime);
             
@@ -106,7 +102,6 @@ public class MqttService {
             handleGameStateChange();
             
         } catch (Exception e) {
-            // CORRECTION 5: Utiliser logger.error au lieu de logger.error avec 3 paramètres
             logger.error("❌ Error processing input from {}: {}", controllerId, e.getMessage());
             sendInputFeedback(controllerId, InputResult.ELIMINATED);
         }
@@ -119,7 +114,6 @@ public class MqttService {
         logger.info("🚀 Game start command received");
         
         if (controllers.size() < 2) {
-            // CORRECTION 6: Utiliser logger.warn avec formatage correct
             logger.warn("⚠️ Not enough controllers to start game: {}", controllers.size());
             sendGameError("Not enough controllers (minimum 2 required)");
             return;
@@ -132,7 +126,6 @@ public class MqttService {
             logger.info("✅ Game started successfully with {} controllers", controllers.size());
             sendGameStatus("PLAYING", registeredControllers);
         } else {
-            // CORRECTION 7: Utiliser logger.error simple
             logger.error("❌ Failed to start game");
             sendGameError("Failed to start game");
         }
@@ -159,7 +152,6 @@ public class MqttService {
                 handleGameStart();
             }
         } else {
-            // CORRECTION 8: Formater correctement le message de log
             logger.info("❌ Game failed with {} controllers, gamestate: {}", 
                 controllers.size(), gameService.getGameState());
         }
@@ -231,7 +223,6 @@ public class MqttService {
         // Publier sur le topic global game/sequence
         publishMessage(MqttTopics.GAME_SEQUENCE, message);
         
-        // CORRECTION 9: Formater correctement le message de log
         logger.info("📡 Sent sequence to {} controllers via global topic: {} (timeout: {}ms)", 
             activeControllers.size(), sequence, timeout);
     }
@@ -261,12 +252,11 @@ public class MqttService {
         
         publishMessage(MqttTopics.ERROR_GAME, message);
         
-        // CORRECTION 10: Utiliser logger.warn simple
         logger.warn("📡 Sent game error: {}", errorMessage);
     }
     
     /**
-     * Envoie résultats finaux
+     * ✅ CORRIGÉ : Envoie résultats finaux avec score entier, temps en secondes, et gagnant
      */
     private void sendFinalResults() {
         Map<String, ControllerData> allControllers = gameService.getAllControllers();
@@ -274,62 +264,92 @@ public class MqttService {
         JsonObject results = new JsonObject();
         JsonArray controllersArray = new JsonArray();
         
+        // ✅ CORRECTION : Trouver le gagnant
+        String winnerId = findWinner(allControllers);
+        double winnerScore = winnerId != null ? allControllers.get(winnerId).getFinalScore() : 0.0;
+        
         for (ControllerData data : allControllers.values()) {
             JsonObject controllerResult = new JsonObject()
                 .put("controllerId", data.controllerId)
-                .put("finalScore", data.getFinalScore())
-                .put("totalTime", data.getTotalGameTime())
-                .put("finalPosition", data.getCurrentPosition());
+                // ✅ CORRECTION 1 : Score entier (arrondi)
+                .put("finalScore", Math.round(data.getFinalScore()))
+                // ✅ CORRECTION 2 : Temps en secondes avec format "X.XXXs"
+                .put("totalTime", String.format("%.3fs", data.getTotalGameTime() / 1000.0))
+                // ✅ CORRECTION 3 : finalPosition = nombre de moves réussis
+                .put("finalPosition", data.getTotalMoves())
+                // ✅ CORRECTION 4 : Indiquer si c'est le gagnant
+                .put("isWinner", data.controllerId.equals(winnerId));
             
             controllersArray.add(controllerResult);
         }
         
         results.put("controllers", controllersArray)
-               .put("totalRounds", gameService.getCurrentRound())
+               // ✅ CORRECTION 5 : Utiliser le nouveau getter getTotalRoundsPlayed()
+               .put("totalRounds", gameService.getTotalRoundsPlayed())
+               // ✅ CORRECTION 6 : Ajouter info du gagnant
+               .put("winner", winnerId != null ? winnerId : "No winner")
+               .put("winnerScore", Math.round(winnerScore))
                .put("timestamp", System.currentTimeMillis());
         
         publishMessage(MqttTopics.GAME_RESULTS_FINAL, results);
         
-        logger.info("📡 Sent final results for {} controllers", allControllers.size());
+        logger.info("📡 Sent final results for {} controllers - Winner: {} with score: {}", 
+            allControllers.size(), winnerId, Math.round(winnerScore));
     }
     
     /**
-     * Publier un message MQTT
-     *//**
- * Publier un message MQTT - Version avec debug
- */
-private void publishMessage(String topic, JsonObject message) {
-    logger.info("🔍 Attempting to publish to topic: '{}'", topic);
-    logger.info("🔍 Message content: {}", message.encode());
-    
-    if (mqttClient == null) {
-        logger.error("❌ mqttClient is NULL!");
-        return;
+     * ✅ NOUVEAU : Trouve le gagnant avec le meilleur score
+     */
+    private String findWinner(Map<String, ControllerData> controllers) {
+        String winner = null;
+        double bestScore = -1.0;
+        
+        for (ControllerData data : controllers.values()) {
+            if (data.getFinalScore() > bestScore) {
+                bestScore = data.getFinalScore();
+                winner = data.controllerId;
+            }
+        }
+        
+        return winner;
     }
     
-    if (!mqttClient.isConnected()) {
-        logger.error("❌ MQTT client not connected!");
-        return;
+    /**
+     * Publier un message MQTT - Version avec debug
+     */
+    private void publishMessage(String topic, JsonObject message) {
+        logger.info("🔍 Attempting to publish to topic: '{}'", topic);
+        logger.info("🔍 Message content: {}", message.encode());
+        
+        if (mqttClient == null) {
+            logger.error("❌ mqttClient is NULL!");
+            return;
+        }
+        
+        if (!mqttClient.isConnected()) {
+            logger.error("❌ MQTT client not connected!");
+            return;
+        }
+        
+        try {
+            mqttClient.publish(topic, 
+                io.vertx.core.buffer.Buffer.buffer(message.encode()), 
+                MqttQoS.AT_LEAST_ONCE, 
+                false, 
+                false,
+                result -> {
+                    if (result.succeeded()) {
+                        logger.info("✅ Message successfully published to: '{}'", topic);
+                    } else {
+                        logger.error("❌ Failed to publish to '{}': {}", topic, result.cause().getMessage());
+                    }
+                });
+                
+        } catch (Exception e) {
+            logger.error("❌ Exception during publish: {}", e.getMessage());
+        }
     }
     
-    try {
-        mqttClient.publish(topic, 
-            io.vertx.core.buffer.Buffer.buffer(message.encode()), 
-            MqttQoS.AT_LEAST_ONCE, 
-            false, 
-            false,
-            result -> {
-                if (result.succeeded()) {
-                    logger.info("✅ Message successfully published to: '{}'", topic);
-                } else {
-                    logger.error("❌ Failed to publish to '{}': {}", topic, result.cause().getMessage());
-                }
-            });
-            
-    } catch (Exception e) {
-        logger.error("❌ Exception during publish: {}", e.getMessage());
-    }
-}
     // ========== MÉTHODES APPELÉES PAR GAMESERVICE ==========
     
     /**
@@ -340,21 +360,21 @@ private void publishMessage(String topic, JsonObject message) {
     }
     
     /**
-     * Méthode appelée par GameService pour notifier élimination
+     * ✅ CORRIGÉ : Méthode appelée par GameService pour notifier élimination avec score entier
      */
     public void notifyControllerEliminated(String controllerId, String reason, double finalScore) {
         JsonObject message = new JsonObject()
             .put("eliminated", true)
             .put("reason", reason)
-            .put("finalScore", finalScore)
+            // ✅ CORRECTION : Score entier
+            .put("finalScore", Math.round(finalScore))
             .put("timestamp", System.currentTimeMillis());
         
         String topic = MqttTopics.getControllerFeedbackTopic(controllerId);
         publishMessage(topic, message);
         
-        // CORRECTION 12: Formater correctement le message de log
-        
-logger.info("📡 Notified elimination: {} - {} (Score: {})", controllerId, reason, String.format("%.2f", finalScore));
+        logger.info("📡 Notified elimination: {} - {} (Score: {})", 
+            controllerId, reason, Math.round(finalScore));
     }
     
     /**
