@@ -11,60 +11,33 @@ CREATE TABLE IF NOT EXISTS Players (
     avatar INT DEFAULT 1
 );
 
--- Mettre à jour les joueurs existants qui ont avatar = NULL
-UPDATE Players SET avatar = 1 WHERE avatar IS NULL;
+CREATE TABLE IF NOT EXISTS lobby (
+    Lobby_id INT(11) NOT NULL AUTO_INCREMENT,
+    Lobby_name VARCHAR(100) COLLATE utf8mb4_uca1400_ai_ci DEFAULT NULL,
+    total_players INT(11) NOT NULL,
+    winner_id INT(11) DEFAULT NULL,
+    rounds_completed INT(11) DEFAULT 0,
+    PRIMARY KEY (Lobby_id),
+    KEY winner_id (winner_id)
+) ;
 
- 
 
--- TABLE: Controllers (web, rfid, button, etc.)
-CREATE TABLE IF NOT EXISTS controllers (
-    controller_id INT AUTO_INCREMENT PRIMARY KEY,
-    name VARCHAR(50) NOT NULL UNIQUE, -- e.g., Webcontroller, RFID1, BTN1
-    type VARCHAR(50) NOT NULL -- e.g., 'web', 'rfid', 'button'
-);
 
--- TABLE: Link between Player and Controller
-CREATE TABLE IF NOT EXISTS player_controllers (
-    player_id INT PRIMARY KEY,
-    controller_id INT UNIQUE, -- A controller can only be assigned to one player at a time
-    FOREIGN KEY (player_id) REFERENCES Players(PID),
-    FOREIGN KEY (controller_id) REFERENCES controllers(controller_id)
-);
-
--- TABLE: Game sessions
-CREATE TABLE IF NOT EXISTS games (
-    game_id INT AUTO_INCREMENT PRIMARY KEY,
-    started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    ended_at TIMESTAMP NULL
-);
-
--- TABLE: Players participating in games
-CREATE TABLE IF NOT EXISTS game_players (
-    game_id INT,
-    player_id INT,
-    score INT DEFAULT 0,
-    PRIMARY KEY (game_id, player_id),
-    FOREIGN KEY (game_id) REFERENCES games(game_id),
-    FOREIGN KEY (player_id) REFERENCES Players(PID)
-);
-
--- TABLE: Rounds per game
-CREATE TABLE IF NOT EXISTS rounds (
-    round_id INT AUTO_INCREMENT PRIMARY KEY,
-    game_id INT,
-    round_number INT NOT NULL,
-    sequence VARCHAR(255) NOT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (game_id) REFERENCES games(game_id)
-);
-
--- TABLE: Round results per player
-CREATE TABLE IF NOT EXISTS round_results (
-    round_id INT,
-    player_id INT,
-    success BOOLEAN,
-    response_time_ms INT,
-    PRIMARY KEY (round_id, player_id),
-    FOREIGN KEY (round_id) REFERENCES rounds(round_id),
-    FOREIGN KEY (player_id) REFERENCES Players(PID)
-);
+CREATE TABLE IF NOT EXISTS lobby_players (
+    lobby_id INT(11) NOT NULL,
+    player_id INT(11) NOT NULL,
+    join_order INT(11) NOT NULL,
+    final_position INT(11) NOT NULL,
+    elimination_round INT(11) DEFAULT NULL,
+    total_score INT(11) DEFAULT 0,
+    joined_at TIMESTAMP NULL DEFAULT current_timestamp(),
+    eliminated_at TIMESTAMP NULL DEFAULT NULL,
+    created_at TIMESTAMP NULL DEFAULT current_timestamp(),
+    ended_at TIMESTAMP NULL DEFAULT NULL,
+    started_at TIMESTAMP NULL DEFAULT NULL,
+    duration_seconds INT(11) DEFAULT NULL,
+    PRIMARY KEY (lobby_id, player_id),
+    KEY final_position (final_position),
+    KEY total_score (total_score),
+    CONSTRAINT fk_lobby FOREIGN KEY (lobby_id) REFERENCES lobby (Lobby_id)
+) ;

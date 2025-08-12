@@ -13,6 +13,7 @@ import io.vertx.core.Promise;
 import io.vertx.core.Vertx;
 import io.vertx.core.eventbus.EventBus;
 import io.vertx.core.json.JsonObject;
+import io.vertx.core.json.JsonArray;
 
 import com.example.database.DatabaseClient;
 import com.example.game.GameModel.PlayerState;
@@ -293,6 +294,103 @@ public class GameStateManager {
         return assignedControllers.get(controllerId);
     }
     
+    /**
+     * ✅ NOUVEAU : Met à jour les statistiques de jeu d'un joueur
+     */
+    public void updatePlayerGameStats(String controllerId, int totalMoves, long totalGameTime, 
+                                    int completedSequences, int finalScore, boolean isActive, boolean isEliminated) {
+        try {
+            Integer playerId = assignedControllers.get(controllerId);
+            if (playerId != null) {
+                PlayerState playerState = playerStates.get(playerId);
+                if (playerState != null) {
+                    // Mettre à jour les statistiques
+                    playerState.totalMoves = totalMoves;
+                    playerState.time = formatTime(totalGameTime);
+                    playerState.round = completedSequences;
+                    playerState.score = finalScore;
+                    
+                    // Mettre à jour le statut
+                    if (isEliminated) {
+                        playerState.status = PlayerStatus.ELIMINATED;
+                    } else if (isActive) {
+                        playerState.status = PlayerStatus.ACTIVE;
+                    }
+                    
+                    logger.debug("📡 Updated player {} stats: moves={}, time={}, round={}, score={}, status={}", 
+                        playerState.username, totalMoves, playerState.time, completedSequences, finalScore, playerState.status);
+                }
+            }
+        } catch (Exception e) {
+            logger.error("❌ Error updating player game stats: {}", e.getMessage(), e);
+        }
+    }
+    
+    /**
+     * ✅ NOUVEAU : Formate le temps en millisecondes vers MM:SS
+     */
+    private String formatTime(long milliseconds) {
+        if (milliseconds <= 0) return "00:00";
+        
+        long totalSeconds = milliseconds / 1000;
+        long minutes = totalSeconds / 60;
+        long seconds = totalSeconds % 60;
+        
+        return String.format("%02d:%02d", minutes, seconds);
+    }
+
+    /**
+     * ✅ NOUVEAU : Récupère les données des contrôleurs pour le lobby
+     */
+    public JsonObject getControllerDataForLobby() {
+        try {
+            // Créer un objet avec toutes les données des contrôleurs
+            JsonObject controllerData = new JsonObject()
+                .put("type", "controller_data_response")
+                .put("timestamp", System.currentTimeMillis());
+            
+            // Ajouter les données de chaque contrôleur
+            JsonArray controllersArray = new JsonArray();
+            for (Map.Entry<String, Integer> entry : assignedControllers.entrySet()) {
+                String controllerId = entry.getKey();
+                Integer playerId = entry.getValue();
+                PlayerState playerState = playerStates.get(playerId);
+                
+                if (playerState != null) {
+                    JsonObject controllerInfo = new JsonObject()
+                        .put("controllerId", controllerId)
+                        .put("playerId", playerId)
+                        .put("username", playerState.username)
+                        .put("avatarId", playerState.avatarId)
+                        .put("totalMoves", playerState.totalMoves)
+                        .put("time", playerState.time)
+                        .put("round", playerState.round)
+                        .put("score", playerState.score)
+                        .put("status", playerState.status.toString())
+                        .put("joinOrder", playerState.joinOrder);
+                    
+                    controllersArray.add(controllerInfo);
+                }
+            }
+            
+            controllerData.put("controllers", controllersArray);
+            controllerData.put("controllerCount", controllersArray.size());
+            
+            logger.debug("📡 Generated controller data for lobby: {} controllers", controllersArray.size());
+            
+            return controllerData;
+            
+        } catch (Exception e) {
+            logger.error("❌ Error generating controller data for lobby: {}", e.getMessage(), e);
+            return new JsonObject()
+                .put("type", "controller_data_response")
+                .put("error", "Failed to generate controller data")
+                .put("controllers", new JsonArray())
+                .put("controllerCount", 0)
+                .put("timestamp", System.currentTimeMillis());
+        }
+    }
+
     /**
      * Publier les mises à jour du lobby via MQTT
      */

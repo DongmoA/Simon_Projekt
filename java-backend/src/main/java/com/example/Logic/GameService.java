@@ -12,6 +12,8 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 import java.util.concurrent.locks.Condition;
 import com.example.mqtt.MqttService;
+import io.vertx.core.json.JsonArray;
+import io.vertx.core.json.JsonObject;
 
 /**
  * GameService - Implementation corrigée et sécurisée du Simon Game multiplayer avec timeout
@@ -76,6 +78,10 @@ public class GameService {
     // Service MQTT avec validation
     private volatile MqttService mqttService;
     private volatile boolean mqttServiceValidated = false;
+    
+    // ✅ NOUVEAU : Référence à GameStateManager pour synchronisation
+    private volatile com.example.game.GameStateManager gameStateManager;
+    private volatile boolean gameStateManagerValidated = false;
     
     private static final Random random = new Random();
     
@@ -606,6 +612,9 @@ public class GameService {
 
         logger.info("🏁 Round {} completed", currentRound);
 
+        // ✅ NOUVEAU : Envoyer les données des contrôleurs au lobby
+        sendControllerDataToLobby();
+
         // Calcul des résultats
         List<String> survivors = new ArrayList<>(activeControllers);
         notifyRoundResults(currentRound, survivors);
@@ -637,6 +646,88 @@ public class GameService {
         }
     }
 
+    /**
+     * ✅ NOUVEAU : Envoie les données des contrôleurs au lobby via MQTT et met à jour GameStateManager
+     */
+    private void sendControllerDataToLobby() {
+        if (mqttService == null || !mqttServiceValidated) {
+            logger.warn("⚠️ MQTT service not available for lobby update");
+            return;
+        }
+        
+        try {
+            // ✅ NOUVEAU : Mettre à jour GameStateManager avec les données actuelles
+            if (gameStateManager != null && gameStateManagerValidated) {
+                updateGameStateManagerWithControllerData();
+            }
+            
+            // Créer un objet avec toutes les données des contrôleurs
+            JsonObject controllerDataUpdate = new JsonObject()
+                .put("type", "controller_data_update")
+                .put("round", currentRound)
+                .put("timestamp", System.currentTimeMillis());
+            
+            // Ajouter les données de chaque contrôleur
+            JsonArray controllersArray = new JsonArray();
+            for (Map.Entry<String, ControllerData> entry : controllers.entrySet()) {
+                String controllerId = entry.getKey();
+                ControllerData data = entry.getValue();
+                
+                JsonObject controllerInfo = new JsonObject()
+                    .put("controllerId", controllerId)
+                    .put("totalMoves", data.getTotalMoves())
+                    .put("totalGameTime", data.getTotalGameTime())
+                    .put("completedSequences", data.getCompletedSequences())
+                    .put("finalScore", data.getFinalScore())
+                    .put("finalPosition", data.getFinalPosition())
+                    .put("isActive", activeControllers.contains(controllerId))
+                    .put("isEliminated", eliminatedControllers.contains(controllerId));
+                
+                controllersArray.add(controllerInfo);
+            }
+            
+            controllerDataUpdate.put("controllers", controllersArray);
+            
+            // Publier via MQTT
+            mqttService.publishLobbyMessage("group-53/lobby/controller-data", controllerDataUpdate);
+            
+            logger.info("📡 Sent controller data update to lobby for round {}: {} controllers", 
+                currentRound, controllers.size());
+                
+        } catch (Exception e) {
+            logger.error("❌ Error sending controller data to lobby: {}", e.getMessage(), e);
+        }
+    }
+    
+    /**
+     * ✅ NOUVEAU : Met à jour GameStateManager avec les données actuelles des contrôleurs
+     */
+    private void updateGameStateManagerWithControllerData() {
+        try {
+            for (Map.Entry<String, ControllerData> entry : controllers.entrySet()) {
+                String controllerId = entry.getKey();
+                ControllerData data = entry.getValue();
+                
+                // Mettre à jour les statistiques du joueur dans GameStateManager
+                gameStateManager.updatePlayerGameStats(
+                    controllerId,
+                    data.getTotalMoves(),
+                    data.getTotalGameTime(),
+                    data.getCompletedSequences(),
+                    data.getFinalScore(),
+                    activeControllers.contains(controllerId),
+                    eliminatedControllers.contains(controllerId)
+                );
+                
+                logger.debug("📡 Updated GameStateManager for controller {}: moves={}, time={}, sequences={}, score={}", 
+                    controllerId, data.getTotalMoves(), data.getTotalGameTime(), 
+                    data.getCompletedSequences(), data.getFinalScore());
+            }
+        } catch (Exception e) {
+            logger.error("❌ Error updating GameStateManager: {}", e.getMessage(), e);
+        }
+    }
+    
     /**
      * ✅ CORRIGÉ : Calcule la position finale (ranking) du joueur - SEULEMENT en fin de jeu
      */
@@ -761,6 +852,9 @@ public class GameService {
         } else {
             logger.info("🏆 Game finished with no winner");
         }
+        
+        // ✅ NOUVEAU : Envoyer les données finales des contrôleurs au lobby
+        sendControllerDataToLobby();
         
         // Notifier la fin de jeu APRÈS calcul des scores
         notifyGameFinished();
@@ -931,6 +1025,20 @@ public class GameService {
         } finally {
             gameLock.unlock();
         }
+    }
+    
+    /**
+     * ✅ NOUVEAU : Définit le GameStateManager pour la synchronisation
+     */
+    public void setGameStateManager(com.example.game.GameStateManager gameStateManager) {
+        if (gameStateManager == null) {
+            logger.error("❌ Cannot set null GameStateManager");
+            return;
+        }
+        
+        this.gameStateManager = gameStateManager;
+        this.gameStateManagerValidated = true;
+        logger.info("✅ GameStateManager successfully injected and validated");
     }
     
     // Méthodes de notification MQTT sécurisées

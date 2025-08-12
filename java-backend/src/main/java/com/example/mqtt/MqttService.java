@@ -52,11 +52,14 @@ public class MqttService {
         GameStateManager gameStateManager = GameStateManager.getInstance(vertx);
         gameStateManager.setMqttService(this);
         
+        // ✅ NOUVEAU : Connecter GameService à GameStateManager
+        this.gameService.setGameStateManager(gameStateManager);
+        
         // 🔵 AMI : Démarrer systèmes avancés
         startControllerCleanupTimer();
         registerEventBusConsumers();
         
-        logger.info("🎮 MqttService initialized with GameService integration + Lobby system");
+        logger.info("🎮 MqttService initialized with GameService integration + Lobby system + GameStateManager sync");
     }
     
     /**

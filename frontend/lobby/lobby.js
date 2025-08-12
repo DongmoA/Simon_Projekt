@@ -205,6 +205,15 @@ function initializeMQTTConnection() {
                     console.log('📡 Subscribed to lobby status');
                 }
             });
+            
+            // ✅ NOUVEAU : S'abonner aux mises à jour des données des contrôleurs
+            mqttClient.subscribe('group-53/lobby/controller-data', (err) => {
+                if (err) {
+                    console.error('❌ Failed to subscribe to controller data updates:', err);
+                } else {
+                    console.log('📡 Subscribed to controller data updates');
+                }
+            });
         });
         
         mqttClient.on('message', (topic, message) => {
@@ -212,6 +221,8 @@ function initializeMQTTConnection() {
                 handlePlayerUpdate(message.toString());
             } else if (topic === 'group-53/lobby/status') {
                 handleLobbyStatusUpdate(message.toString());
+            } else if (topic === 'group-53/lobby/controller-data') {
+                handleControllerDataUpdate(message.toString());
             }
         });
         
@@ -283,7 +294,104 @@ function handleLobbyStatusUpdate(message) {
     }
 }
 
+// ✅ NOUVEAU : Gère les mises à jour des données des contrôleurs
+function handleControllerDataUpdate(message) {
+    try {
+        console.log('📡 Received MQTT controller data update:', message);
+        
+        const data = JSON.parse(message);
+        
+        if (data.type === 'controller_data_update' && data.controllers) {
+            console.log('📡 Processing controller data update:', data.controllers);
+            
+            // Mettre à jour les données des joueurs avec les informations des contrôleurs
+            updatePlayersWithControllerData(data.controllers);
+            
+            // Afficher une notification
+            showNotification(`Controller data updated for round ${data.round}`, 'info');
+        }
+    } catch (error) {
+        console.error('❌ Error parsing controller data update:', error);
+    }
+}
+
+// ✅ NOUVEAU : Met à jour les données des joueurs avec les informations des contrôleurs
+function updatePlayersWithControllerData(controllerDataArray) {
+    console.log('📡 Updating players with controller data:', controllerDataArray);
+    
+    for (const controllerData of controllerDataArray) {
+        const playerIndex = players.findIndex(p => p.controllerId === controllerData.controllerId);
+        
+        if (playerIndex !== -1) {
+            // Mettre à jour les données du joueur avec les informations du contrôleur
+            const updatedPlayer = {
+                ...players[playerIndex],
+                totalMoves: controllerData.totalMoves || 0,
+                time: formatTime(controllerData.totalGameTime || 0),
+                round: controllerData.completedSequences || 0,
+                score: controllerData.finalScore || 0,
+                status: controllerData.isEliminated ? 'eliminated' : 
+                        controllerData.isActive ? 'active' : 'waiting'
+            };
+            
+            players[playerIndex] = updatedPlayer;
+            
+            console.log(`📡 Updated player ${updatedPlayer.name || updatedPlayer.username} with controller data:`, {
+                controllerId: controllerData.controllerId,
+                totalMoves: updatedPlayer.totalMoves,
+                time: updatedPlayer.time,
+                round: updatedPlayer.round,
+                score: updatedPlayer.score,
+                status: updatedPlayer.status
+            });
+        } else {
+            console.warn(`⚠️ Player with controller ${controllerData.controllerId} not found in lobby`);
+        }
+    }
+    
+    // Mettre à jour l'affichage
+    updatePlayersDisplay();
+    
+    // Afficher une notification
+    showNotification(`Updated ${controllerDataArray.length} player(s) with game data`, 'success');
+}
+
+// ✅ NOUVEAU : Formate le temps en millisecondes vers MM:SS
+function formatTime(milliseconds) {
+    if (!milliseconds || milliseconds === 0) return '00:00';
+    
+    const totalSeconds = Math.floor(milliseconds / 1000);
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    
+    return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+}
+
 // ==================== CHARGEMENT DES JOUEURS ====================
+
+// ✅ NOUVEAU : Charge les données des contrôleurs depuis l'API
+async function loadControllerDataFromServer() {
+    try {
+        const response = await fetch('/api/game/controller-data');
+        
+        if (response.ok) {
+            const data = await response.json();
+            
+            console.log('📡 Controller data from server:', JSON.stringify(data, null, 2));
+            
+            if (data.success && data.controllers) {
+                updatePlayersWithControllerData(data.controllers);
+                console.log(`📡 Loaded controller data for ${data.controllers.length} controllers`);
+            } else {
+                console.warn('📡 No valid controller data received:', data);
+            }
+        } else {
+            console.warn('Failed to load controller data from server:', response.status);
+        }
+    } catch (error) {
+        console.error('Error loading controller data from server:', error);
+    }
+}
 
 async function loadPlayersFromServer() {
     // ✅ NEW: Don't reload if in edit mode
@@ -347,9 +455,11 @@ function startPeriodicPolling() {
     // Polling toutes les 2 secondes pour récupérer les mises à jour du lobby
     pollingInterval = setInterval(() => {
         loadPlayersFromServer();
+        // ✅ NOUVEAU : Charger aussi les données des contrôleurs
+        loadControllerDataFromServer();
     }, 2000);
     
-    console.log('📡 Started periodic polling for lobby updates');
+    console.log('📡 Started periodic polling for lobby updates and controller data');
 }
 
 // ✅ NEW: Stop polling during editing
