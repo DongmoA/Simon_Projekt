@@ -428,7 +428,7 @@ public class PlayerService {
                .encode());
     }
  
-    public void  handleReadyControllers(RoutingContext ctx) {
+    public void  handleReadyController(RoutingContext ctx) {
        ctx.response()
       .setStatusCode(200)
            .putHeader("Content-Type", "application/json")
@@ -437,6 +437,10 @@ public class PlayerService {
                .put("controller/ready", true)
                //.put("control", )
                .encode());
+   }
+
+   public List<String> getRegisteredControllers(){
+     return controllers ; 
    }
 
 }

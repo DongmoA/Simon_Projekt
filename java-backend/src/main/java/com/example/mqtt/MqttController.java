@@ -8,7 +8,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * MQTT Controller - Simple Router
+ * MQTT Controller - Router intégré avec GameService
  */
 public class MqttController {
     private static final Logger logger = LoggerFactory.getLogger(MqttController.class);
@@ -18,7 +18,7 @@ public class MqttController {
     
     public MqttController(MqttClient mqttClient, Vertx vertx) {
         this.mqttClient = mqttClient;
-        this.mqttService = new MqttService(vertx);
+        this.mqttService = new MqttService(vertx, mqttClient);
     }
     
     public void registerEventBusConsumers() {
@@ -26,44 +26,185 @@ public class MqttController {
     }
     
     public void registerMqttConsumers() {
-        // Subscribe to controller ready topics
+        // Subscribe to controller topics
         String readyTopicPattern = MqttTopics.CONTROLLER_BASE + "+/ready";
-        // Subscribe to get web controller register
         String registerTopicPattern = MqttTopics.CONTROLLER_BASE + "+/register";
+        String inputTopicPattern = MqttTopics.CONTROLLER_BASE + "+/input";
         
+        // Subscribe to game control topics
+        String gameStartTopic = MqttTopics.CONTROL_GAME_START;
+        String gameStopTopic = MqttTopics.CONTROL_GAME_STOP;
+        
+        // Subscribe to all topics
         mqttClient.subscribe(readyTopicPattern, MqttQoS.AT_LEAST_ONCE.value());
         mqttClient.subscribe(registerTopicPattern, MqttQoS.AT_LEAST_ONCE.value());
+        mqttClient.subscribe(inputTopicPattern, MqttQoS.AT_LEAST_ONCE.value());
+        mqttClient.subscribe(gameStartTopic, MqttQoS.AT_LEAST_ONCE.value());
+        mqttClient.subscribe(gameStopTopic, MqttQoS.AT_LEAST_ONCE.value());
         
-        // Handle incoming messages
+        logger.info("✅ Subscribed to all MQTT topics");
+        
+        // Handle incoming messages - ROUTER LOGIC
         mqttClient.publishHandler(message -> {
             String topic = message.topicName();
             String payload = message.payload().toString();
             
-            if (topic.contains("/ready")) {
-                String controllerId = extractControllerIdFromTopic(topic);
-                JsonObject msg = new JsonObject(payload);
-                boolean isReady = msg.getBoolean("ready", false);
-                
-                mqttService.handleControllerReady(controllerId, isReady);
-            }
+            logger.debug("📨 Received MQTT message on topic: {}", topic);
             
-            if (topic.contains("/register")) {
-                String controllerId = extractControllerIdFromTopic(topic);
-                JsonObject msg = new JsonObject(payload);
-                boolean register = msg.getBoolean("register", false);
-                
-                mqttService.handleControllerRegister(controllerId, register);
+            try {
+                routeMessage(topic, payload);
+            } catch (Exception e) {
+                logger.error("❌ Error routing message from topic {}: {}", topic, e.getMessage());
             }
         });
+        
+        logger.info("🎯 MQTT Controller ready - all routes registered");
     }
     
-    private String extractControllerIdFromTopic(String topic) {
-        String[] parts = topic.split("/");
-        for (int i = 0; i < parts.length - 1; i++) {
-            if ("controller".equals(parts[i])) {
-                return parts[i + 1];
+    /**
+     * Route les messages MQTT vers les bonnes méthodes
+     */
+    private void routeMessage(String topic, String payload) {
+        // Router les messages des contrôleurs
+        if (topic.contains("/ready")) {
+            routeReadyMessage(topic, payload);
+            
+        } else if (topic.contains("/register")) {
+            routeRegisterMessage(topic, payload);
+            
+        } else if (topic.contains("/input")) {
+            routeInputMessage(topic, payload);
+            
+        // Router les commandes de jeu
+        } else if (topic.equals(MqttTopics.CONTROL_GAME_START)) {
+            routeGameStartMessage(payload);
+            
+        } else if (topic.equals(MqttTopics.CONTROL_GAME_STOP)) {
+            routeGameStopMessage(payload);
+            
+        } else {
+            logger.debug("🤷 Unhandled topic: {}", topic);
+        }
+    }
+    
+    /**
+     * Route les messages ready
+     */
+    private void routeReadyMessage(String topic, String payload) {
+        String controllerId = extractControllerIdFromTopic(topic);
+        
+        if (controllerId != null) {
+            try {
+                JsonObject message = new JsonObject(payload);
+                boolean isReady = message.getBoolean("ready", false);
+                
+                logger.info("🎮 Routing ready message: {} = {}", controllerId, isReady);
+                mqttService.handleControllerReady(controllerId, isReady);
+                
+            } catch (Exception e) {
+                logger.error("❌ Error parsing ready message: {}", e.getMessage());
             }
         }
-        return null;
+    }
+    
+    /**
+     * Route les messages register
+     */
+    private void routeRegisterMessage(String topic, String payload) {
+        String controllerId = extractControllerIdFromTopic(topic);
+        
+        if (controllerId != null) {
+            try {
+                JsonObject message = new JsonObject(payload);
+                boolean register = message.getBoolean("register", false);
+                
+                logger.info("🎮 Routing register message: {} = {}", controllerId, register);
+                mqttService.handleControllerRegister(controllerId, register);
+                
+            } catch (Exception e) {
+                logger.error("❌ Error parsing register message: {}", e.getMessage());
+            }
+        }
+    }
+    
+    /**
+     * Route les messages input (nouveauté pour GameService)
+     */
+    private void routeInputMessage(String topic, String payload) {
+        String controllerId = extractControllerIdFromTopic(topic);
+        
+        if (controllerId != null) {
+            try {
+                JsonObject inputData = new JsonObject(payload);
+                
+                // Vérifier que le message contient les champs requis
+                if (inputData.containsKey("color") && 
+                    inputData.containsKey("position") && 
+                    inputData.containsKey("executionTime")) {
+                    
+                    logger.info("🎮 Routing input message from: {}", controllerId);
+                    mqttService.handleControllerInput(controllerId, inputData);
+                    
+                } else {
+                    logger.warn("⚠️ Invalid input message format from {}: missing required fields", controllerId);
+                }
+                
+            } catch (Exception e) {
+                logger.error("❌ Error parsing input message from {}: {}", controllerId, e.getMessage());
+            }
+        }
+    }
+    
+    /**
+     * Route les commandes de démarrage du jeu
+     */
+    private void routeGameStartMessage(String payload) {
+        try {
+            logger.info("🚀 Routing game start command");
+            mqttService.handleGameStart();
+            
+        } catch (Exception e) {
+            logger.error("❌ Error handling game start: {}", e.getMessage());
+        }
+    }
+    
+    /**
+     * Route les commandes d'arrêt du jeu
+     */
+    private void routeGameStopMessage(String payload) {
+        try {
+            logger.info("🛑 Routing game stop command");
+            mqttService.handleGameStop();
+            
+        } catch (Exception e) {
+            logger.error("❌ Error handling game stop: {}", e.getMessage());
+        }
+    }
+    
+    /**
+     * Extrait le controllerId du topic MQTT
+     */
+    private String extractControllerIdFromTopic(String topic) {
+        try {
+            String[] parts = topic.split("/");
+            
+            for (int i = 0; i < parts.length - 1; i++) {
+                if ("controller".equals(parts[i])) {
+                    return parts[i + 1];
+                }
+            }
+            
+            return null;
+        } catch (Exception e) {
+            logger.error("❌ Error extracting controllerId from topic {}: {}", topic, e.getMessage());
+            return null;
+        }
+    }
+    
+    /**
+     * Récupère l'instance MqttService (utile pour l'injection)
+     */
+    public MqttService getMqttService() {
+        return mqttService;
     }
 }

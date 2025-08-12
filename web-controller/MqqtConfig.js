@@ -5,12 +5,16 @@ class MqttConfig {
     constructor() {
         this.BASE_PREFIX = window.__ENV__.MQTT_MESSAGE_PREFIX || "group-53/";
         this.CONTROLLER_BASE = this.BASE_PREFIX + "controller/";
+        
+        // Topics globaux
+        this.GAME_SEQUENCE = this.BASE_PREFIX + "game/sequence";
+        this.GAME_STATUS = this.BASE_PREFIX + "game/status";
+        this.CONTROL_GAME_START = this.BASE_PREFIX + "control/game/start";
+        this.CONTROL_GAME_STOP = this.BASE_PREFIX + "control/game/stop";
     }
 
     /**
      * Get controller register topic
-     * @param {string} controllerId - The unique controller ID (e.g., "web_abc123")
-     * @returns {string} Register topic
      */
     getControllerRegisterTopic(controllerId) {
         return this.CONTROLLER_BASE + controllerId + "/register";
@@ -18,8 +22,6 @@ class MqttConfig {
 
     /**
      * Get controller ready topic
-     * @param {string} controllerId - The unique controller ID
-     * @returns {string} Ready topic
      */
     getControllerReadyTopic(controllerId) {
         return this.CONTROLLER_BASE + controllerId + "/ready";
@@ -27,8 +29,6 @@ class MqttConfig {
 
     /**
      * Get controller input topic
-     * @param {string} controllerId - The unique controller ID
-     * @returns {string} Input topic
      */
     getControllerInputTopic(controllerId) {
         return this.CONTROLLER_BASE + controllerId + "/input";
@@ -36,11 +36,26 @@ class MqttConfig {
 
     /**
      * Get controller feedback topic
-     * @param {string} controllerId - The unique controller ID
-     * @returns {string} Feedback topic
      */
     getControllerFeedbackTopic(controllerId) {
         return this.CONTROLLER_BASE + controllerId + "/feedback";
+    }
+
+    // Topics globaux
+    getGameSequenceTopic() {
+        return this.GAME_SEQUENCE;
+    }
+
+    getGameStatusTopic() {
+        return this.GAME_STATUS;
+    }
+
+    getGameStartTopic() {
+        return this.CONTROL_GAME_START;
+    }
+
+    getGameStopTopic() {
+        return this.CONTROL_GAME_STOP;
     }
 }
 

@@ -12,9 +12,9 @@ public class MqttTopics {
     public static final String GAME_STATUS = BASE_PREFIX + "game/status";
     public static final String GAME_SEQUENCE = BASE_PREFIX + "game/sequence";
     public static final String GAME_TIMER = BASE_PREFIX + "game/timer";
-    
+    public static final String GAME_RESULTS_ROUND = BASE_PREFIX + "game/results/round";
     public static final String GAME_RESULTS_FINAL = BASE_PREFIX + "game/results/final";
-    
+    public static final String GAME_PLAYERS_LIST = BASE_PREFIX + "game/players/list";
 
     // ========== CONTROL TOPICS ==========
     public static final String CONTROL_GAME_START = BASE_PREFIX + "control/game/start";
@@ -22,17 +22,13 @@ public class MqttTopics {
 
     // ========== CONTROLLER TOPICS (DYNAMIC) ==========
     public static final String CONTROLLER_BASE = BASE_PREFIX + "controller/";
-
     
     // Controller topic suffixes
     public static final String CONTROLLER_INPUT_SUFFIX = "/input";
     public static final String CONTROLLER_FEEDBACK_SUFFIX = "/feedback";
-    public static final String CONTROLLER_READY_SUFFIX = "/ready";
-    public static final String CONTROLLER_REGISTER_SUFFIX = "/register";
 
     // ========== CONNECTION TOPICS ==========
     public static final String CONNECTION_STATUS = BASE_PREFIX + "connection/status";
-    
 
     // ========== ERROR TOPICS ==========
     public static final String ERROR_GAME = BASE_PREFIX + "error/game";
@@ -76,10 +72,4 @@ public class MqttTopics {
     public static String getControllerErrorTopic(String controllerId) {
         return ERROR_CONTROLLER + controllerId;
     }
-
-     public static String getControllerReadyTopic(String controllerId) {
-        return getControllerTopic(controllerId, CONTROLLER_READY_SUFFIX);
-    }
- 
-     
 }

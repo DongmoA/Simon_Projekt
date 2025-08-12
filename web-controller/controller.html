@@ -1,55 +1,60 @@
 <!DOCTYPE html>
-<html lang="de">
-  <head>
-    <meta charset="UTF-8" />
-    <title>Simon Game Controller</title>
-    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
-    <script defer type="module" src="controller.js"></script>
-    <link rel="stylesheet" href="controller.css" />
-    <link rel="icon" type="image/x-icon" href="simon_favicon.ico" />
-    <meta
-      name="viewport"
-      content="viewport-fit=cover, width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no"
-    />
-  </head>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simon Controller - Minecraft Arena</title>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P:wght@400&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/controller.css">
+</head>
+<body>
+    <div class="pixel-grid"></div>
+    <div class="particles-container" id="particlesContainer"></div>
 
-  <script src="/env.js"></script>
-  <script>
-    console.log("MQTT_BROKER_URL: ", window.__ENV__.MQTT_BROKER_URL);
-    console.log("MQTT_BROKER_PORT: ", window.__ENV__.MQTT_BROKER_PORT);
-    console.log("MQTT_USERNAME: ", window.__ENV__.MQTT_USERNAME);
-    console.log("MQTT_PASSWORD: ", window.__ENV__.MQTT_PASSWORD);
-    console.log("MQTT_MESSAGE_PREFIX: ", window.__ENV__.MQTT_MESSAGE_PREFIX);
-  </script>
-  <body>
-    <h1>Webcontroller <small id="controllerId">(id)</small></h1>
-    <div class="lcd-display">
-      <div class="lcd-line"></div>
-      <div class="lcd-line"></div>
-      <div class="lcd-line"></div>
-    </div>
+    <div class="controller-container">
+        <div class="controller-header">
+            <h1 class="controller-title">Controller</h1>
+            <div class="controller-id" id="controllerId">web-abc123</div>
+        </div>
 
-    <div class="simon-container">
-      <button
-        class="color-button green"
-        data-color="green"
-        data-tone="329"
-      ></button>
-      <button
-        class="color-button red"
-        data-color="red"
-        data-tone="261"
-      ></button>
-      <button
-        class="color-button yellow"
-        data-color="yellow"
-        data-tone="392"
-      ></button>
-      <button
-        class="color-button blue"
-        data-color="blue"
-        data-tone="195"
-      ></button>
+        <!-- Zone d'info de jeu (cachée par défaut) -->
+        <div class="game-info" id="gameInfo" style="display: none;">
+            <div class="info-item">
+                <span class="info-label">SCORE</span>
+                <span class="info-value" id="gameScore">0</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">TIME</span>
+                <span class="info-value" id="gameTime">0ms</span>
+            </div>
+        </div>
+
+        <div class="welcome-message" id="welcomeMessage">
+            <div class="welcome-text">Welcome</div>
+            <div class="welcome-player" id="welcomePlayer">Player</div>
+        </div>
+
+        <div class="simon-controller" id="simonController">
+            <div class="controller-quarter green-quarter" data-color="green" data-tone="330">
+                <div class="quarter-inner"></div>
+            </div>
+            <div class="controller-quarter red-quarter" data-color="red" data-tone="262">
+                <div class="quarter-inner"></div>
+            </div>
+            <div class="controller-quarter yellow-quarter" data-color="yellow" data-tone="220">
+                <div class="quarter-inner"></div>
+            </div>
+            <div class="controller-quarter blue-quarter" data-color="blue" data-tone="196">
+                <div class="quarter-inner"></div>
+            </div>
+        </div>
+
+        <button class="ready-button" id="readyButton">Ready</button>
     </div>
-  </body>
+   
+   <script src="/env.js"></script>
+   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+   <script defer src="/controller.js"></script>
+
+</body>
 </html>

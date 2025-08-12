@@ -1,160 +1,711 @@
 /**
- * controller.js - Web Controller pour Simon Game
- * Utilise Mqtt.js pour la communication MQTT
+ * controller.js - Version finale standalone (sans imports)
  */
-import Mqtt from './Mqtt.js';
 
-// Get controller id from query parameter 'id'
-const controllerIdElement = document.getElementById('controllerId');
-const params = new URLSearchParams(window.location.search);
-let controllerId = params.get('id');
+// Variables globales
+let controllerId = null;
+let mqttClient = null;
+let gameController = null;
 
-// Generate controller id and append to URL if not given
-if (!controllerId) {
-    controllerId = 'web-' + Math.random().toString(36).substring(2, 8);
-    params.set('id', controllerId);
-    window.history.replaceState({}, '', `${window.location.pathname}?${params.toString()}`);
-}
-controllerIdElement.innerText = controllerId;
-
-// Initialise MQTT avec le controllerId
-const mqtt = new Mqtt();
-mqtt.init(controllerId);
-
-function updateLCD(textLine1, textLine2, textLine3) {
-    document.querySelectorAll('.lcd-line')[0].textContent = textLine1;
-    document.querySelectorAll('.lcd-line')[1].textContent = textLine2;
-    document.querySelectorAll('.lcd-line')[2].textContent = textLine3;
-}
-
-updateLCD('Welcome', 'to', 'Simon');
-
-// Add click event listener to color buttons.
-document.querySelectorAll('.color-button').forEach(button => {
-    button.addEventListener('click', () => {
-        const color = button.getAttribute('data-color');
-        
-        // Pour l'instant, on log juste (plus tard on enverra via MQTT)
-        console.log(`${controllerId} ${color} pressed!`);
-
-        // audio feedback
-        const tone = parseInt(button.getAttribute('data-tone'), 10);
-        playTone(tone);
-
-        // visual feedback
-        button.classList.add('active');
-        button.addEventListener('animationend', () => {
-            button.classList.remove('active');
-        }, {once: true});
-    });
-});
-
-// Add keymapping support for simon buttons
-const keyMap = {
-    q: "green",
-    w: "red",
-    a: "yellow",
-    s: "blue"
+// État du jeu
+const gameState = {
+    isRegistered: false,
+    isReady: false,
+    isEliminated: false,
+    currentSequence: [],
+    currentRound: 0,
+    playerInputs: [],
+    inputStartTime: 0,
+    gameActive: false
 };
 
-document.addEventListener("keydown", (event) => {
-    const color = keyMap[event.key.toLowerCase()];
-    if (color) {
-        document.querySelector(`.color-button[data-color="${color}"]`)?.click();
+// Configuration MQTT intégrée
+const mqttConfig = {
+    BASE_PREFIX: "group-53/",
+    getControllerRegisterTopic: (controllerId) => `group-53/controller/${controllerId}/register`,
+    getControllerReadyTopic: (controllerId) => `group-53/controller/${controllerId}/ready`,
+    getControllerInputTopic: (controllerId) => `group-53/controller/${controllerId}/input`,
+    getControllerFeedbackTopic: (controllerId) => `group-53/controller/${controllerId}/feedback`,
+    getGameSequenceTopic: () => "group-53/game/sequence",
+    getGameStatusTopic: () => "group-53/game/status"
+};
+
+document.addEventListener('DOMContentLoaded', function() {
+    try {
+        initializeController();
+        initializeParticles();
+        setupEventListeners();
+        initializeGameController();
+        
+        setTimeout(() => {
+            document.body.classList.add('loaded');
+        }, 100);
+        
+        console.log('✅ Controller fully initialized');
+    } catch (error) {
+        console.error('❌ Initialization error:', error);
     }
 });
 
-function playTone(frequency, duration = 300) {
-    const context = new (window.AudioContext || window.webkitAudioContext)();
-    const oscillator = context.createOscillator();
-    const gainNode = context.createGain();
+function generateRandomId() {
+    const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+    let result = 'web-';
+    for (let i = 0; i < 6; i++) {
+        result += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    return result;
+}
 
-    oscillator.type = 'sine';
-    oscillator.frequency.value = frequency;
-    oscillator.connect(gainNode);
-    gainNode.connect(context.destination);
+function initializeController() {
+    // Get controller id from query parameter 'id' or generate new one
+    const controllerIdElement = document.getElementById('controllerId');
+    const params = new URLSearchParams(window.location.search);
+    controllerId = params.get('id');
 
-    oscillator.start();
+    // Generate controller id and append to URL if not given
+    if (!controllerId) {
+        controllerId = 'web-' + Math.random().toString(36).substring(2, 8);
+        params.set('id', controllerId);
+        window.history.replaceState({}, '', `${window.location.pathname}?${params.toString()}`);
+    }
+    
+    if (controllerIdElement) {
+        controllerIdElement.innerText = controllerId;
+    }
+    
+    console.log('Controller initialized with ID:', controllerId);
+    
+    // Initialiser MQTT
+    initializeMQTTConnection();
+}
+
+function initializeMQTTConnection() {
+    // Attendre que window.__ENV__ soit disponible
+    if (typeof window.__ENV__ === 'undefined') {
+        console.warn('⚠️ ENV not loaded yet, retrying...');
+        setTimeout(initializeMQTTConnection, 500);
+        return;
+    }
+    
+    // Vérifier si mqtt.js est chargé
+    if (typeof mqtt === 'undefined') {
+        console.warn('⚠️ MQTT library not loaded, working in local mode');
+        return;
+    }
+    
+    try {
+        const brokerUrl = `ws://${window.__ENV__.MQTT_BROKER_URL}:${window.__ENV__.MQTT_BROKER_PORT}`;
+        
+        mqttClient = mqtt.connect(brokerUrl, {
+            username: window.__ENV__.MQTT_USERNAME,
+            password: window.__ENV__.MQTT_PASSWORD,
+        });
+
+        setupMQTTHandlers();
+        console.log('🎮 MQTT connection initiated');
+    } catch (error) {
+        console.error('❌ MQTT connection failed:', error);
+    }
+}
+
+function setupMQTTHandlers() {
+    if (!mqttClient) return;
+
+    mqttClient.on('connect', () => {
+        console.log('✅ Connected to MQTT broker');
+        
+        // Auto-register
+        sendRegisterMessage();
+        
+        // Subscribe to topics
+        subscribeMQTTTopics();
+    });
+
+    mqttClient.on('message', (topic, message) => {
+        const msg = message.toString();
+        console.log(`📥 Message received [${topic}]:`, msg);
+        handleMQTTMessage(topic, msg);
+    });
+
+    mqttClient.on('error', (error) => {
+        console.error('❌ MQTT Error:', error);
+    });
+
+    mqttClient.on('close', () => {
+        console.log('⚠️ MQTT connection closed');
+    });
+
+    mqttClient.on('disconnect', () => {
+        console.log('🔌 MQTT disconnected');
+    });
+}
+
+function sendRegisterMessage() {
+    if (!mqttClient || !controllerId) return;
+
+    const topic = mqttConfig.getControllerRegisterTopic(controllerId);
+    const message = JSON.stringify({
+        register: true,
+        controllerId: controllerId
+    });
+
+    mqttClient.publish(topic, message, (error) => {
+        if (error) {
+            console.error('❌ Failed to send register:', error);
+        } else {
+            console.log(`🎮 Register sent: ${controllerId}`);
+        }
+    });
+}
+
+function subscribeMQTTTopics() {
+    if (!mqttClient || !controllerId) return;
+
+    // Subscribe to personal feedback
+    const feedbackTopic = mqttConfig.getControllerFeedbackTopic(controllerId);
+    mqttClient.subscribe(feedbackTopic);
+    
+    // Subscribe to game sequence
+    mqttClient.subscribe(mqttConfig.getGameSequenceTopic());
+    
+    // Subscribe to game status
+    mqttClient.subscribe(mqttConfig.getGameStatusTopic());
+    
+    console.log('📡 Subscribed to MQTT topics');
+}
+
+function handleMQTTMessage(topic, message) {
+    try {
+        const msg = JSON.parse(message);
+        
+        if (topic.includes('/feedback')) {
+            handleFeedback(msg);
+        } else if (topic === mqttConfig.getGameSequenceTopic()) {
+            handleGameSequence(msg);
+        } else if (topic === mqttConfig.getGameStatusTopic()) {
+            handleGameStatus(msg);
+        }
+    } catch (error) {
+        console.error('❌ Error parsing MQTT message:', error);
+    }
+}
+
+function sendReadyMessage(isReady) {
+    if (!mqttClient || !controllerId) {
+        console.log(`🎮 Ready status (local): ${isReady}`);
+        return;
+    }
+
+    const topic = mqttConfig.getControllerReadyTopic(controllerId);
+    const message = JSON.stringify({
+        ready: isReady,
+        controllerId: controllerId
+    });
+
+    mqttClient.publish(topic, message);
+    console.log(`📤 Ready status sent: ${isReady}`);
+}
+
+function sendInputMessage(color, position, executionTime) {
+    if (!mqttClient || !controllerId) {
+        console.log(`🎮 Input (local): ${color} at ${position} (${executionTime}ms)`);
+        return;
+    }
+
+    const topic = mqttConfig.getControllerInputTopic(controllerId);
+    const message = JSON.stringify({
+        color: color.toUpperCase(),
+        position: position,
+        executionTime: executionTime,
+        timestamp: Date.now()
+    });
+
+    mqttClient.publish(topic, message);
+    console.log(`📤 Input sent: ${color} at position ${position}`);
+}
+
+function initializeGameController() {
+    gameController = {
+        handleRegistrationConfirmed: handleRegistrationConfirmed,
+        handleSequenceReceived: handleSequenceReceived,
+        handleInputFeedback: handleInputFeedback,
+        handleElimination: handleElimination,
+        handleGameStatusChanged: handleGameStatusChanged
+    };
+    
+    window.gameController = gameController;
+    console.log('🎮 Game controller initialized');
+}
+
+function initializeParticles() {
+    const container = document.getElementById('particlesContainer');
+    if (!container) return;
+    
+    const colors = ['red', 'green', 'blue', 'yellow'];
+    
+    for (let i = 0; i < 12; i++) {
+        const particle = document.createElement('div');
+        particle.className = `particle ${colors[Math.floor(Math.random() * colors.length)]}`;
+        particle.style.left = Math.random() * 100 + '%';
+        particle.style.animationDelay = Math.random() * 8 + 's';
+        particle.style.animationDuration = (6 + Math.random() * 4) + 's';
+        container.appendChild(particle);
+    }
+}
+
+function setupEventListeners() {
+    // Event listeners pour les boutons de couleur
+    const quarters = document.querySelectorAll('.controller-quarter');
+    console.log(`Found ${quarters.length} quarter buttons`);
+    
+    quarters.forEach(quarter => {
+        quarter.addEventListener('mousedown', function() {
+            this.classList.add('active');
+        });
+        
+        quarter.addEventListener('mouseup', function() {
+            this.classList.remove('active');
+        });
+        
+        quarter.addEventListener('mouseleave', function() {
+            this.classList.remove('active');
+        });
+        
+        quarter.addEventListener('touchstart', function(e) {
+            e.preventDefault();
+            this.classList.add('active');
+        });
+        
+        quarter.addEventListener('touchend', function(e) {
+            e.preventDefault();
+            this.classList.remove('active');
+        });
+        
+        quarter.addEventListener('click', function() {
+            const color = this.dataset.color;
+            if (color) {
+                handleColorClick(color);
+            }
+        });
+    });
+    
+    // Event listener pour le bouton Ready
+    const readyButton = document.getElementById('readyButton');
+    if (readyButton) {
+        readyButton.addEventListener('click', function() {
+            toggleReadyState();
+        });
+        console.log('✅ Ready button listener added');
+    }
+    
+    // Support clavier
+    const keyMap = {
+        q: "green",
+        w: "red",
+        a: "yellow",
+        s: "blue"
+    };
+
+    document.addEventListener("keydown", (event) => {
+        const color = keyMap[event.key.toLowerCase()];
+        if (color) {
+            handleColorClick(color);
+        }
+    });
+    
+    console.log('✅ All event listeners setup complete');
+}
+
+// ========== GESTION DU JEU ==========
+
+function handleColorClick(color) {
+    console.log('🎮 Color clicked:', color);
+    
+    // Feedback visuel et sonore immédiat
+    triggerColorFlash(color);
+    playColorTone(color);
+    
+    // Si en mode jeu, traiter l'input
+    if (gameState.gameActive && !gameState.isEliminated) {
+        const clickTime = Date.now();
+        const executionTime = clickTime - gameState.inputStartTime;
+        const position = gameState.playerInputs.length;
+        
+        console.log(`🎯 Game input: ${color} at position ${position} (${executionTime}ms)`);
+        
+        // Enregistrer l'input localement
+        gameState.playerInputs.push({
+            color: color,
+            position: position,
+            executionTime: executionTime,
+            timestamp: clickTime
+        });
+        
+        // Envoyer au backend
+        sendInputMessage(color, position, executionTime);
+        
+        updateScore(gameState.playerInputs.length);
+        updateTime(executionTime);
+    } else {
+        // Mode normal
+        console.log(`${controllerId} ${color} pressed!`);
+    }
+}
+
+function toggleReadyState() {
+    if (gameState.isEliminated) {
+        showMessage('❌ You are eliminated, cannot change ready state');
+        return;
+    }
+    
+    const button = document.getElementById('readyButton');
+    if (!button) return;
+    
+    if (gameState.isReady) {
+        gameState.isReady = false;
+        button.classList.remove('ready-state');
+        button.textContent = 'Ready';
+        showMessage('Not ready');
+        sendReadyMessage(false);
+    } else {
+        gameState.isReady = true;
+        button.classList.add('ready-state');
+        button.textContent = 'Waiting...';
+        showMessage('Ready! Waiting for game to start...');
+        sendReadyMessage(true);
+    }
+    
+    console.log(`🎮 Ready state: ${gameState.isReady}`);
+}
+
+// ========== CALLBACKS MQTT ==========
+
+function handleRegistrationConfirmed(registered) {
+    gameState.isRegistered = registered;
+    showMessage(registered ? '✅ Successfully registered!' : '❌ Registration failed');
+}
+
+// ✅ FONCTION MANQUANTE AJOUTÉE !
+function handleSequenceReceived(sequence, round, timeout) {
+    console.log(`🎯 Sequence received for round ${round}:`, sequence);
+    
+    if (gameState.isEliminated) return;
+    
+    gameState.currentSequence = sequence;
+    gameState.currentRound = round;
+    gameState.playerInputs = [];
+    gameState.gameActive = false;
+    
+    showMessage(`Round ${round} - Watch the sequence!`);
+    showGameInfo();
+    updateScore(0);
+    console.log("message send to method playSequenceAndstartInput");
+    // ✅ JOUER LA SÉQUENCE (audio + visuel)
+    playSequenceAndStartInput(sequence, timeout);
+}
+
+function handleGameSequence(msg) {
+    if (msg.sequence && msg.round && msg.timeout) {
+        handleSequenceReceived(msg.sequence, msg.round, msg.timeout);
+    }
+}
+
+function handleFeedback(msg) {
+    if (msg.result) {
+        handleInputFeedback(msg.result);
+    } else if (msg.eliminated) {
+        handleElimination(msg.reason, msg.finalScore);
+    } else if (msg.registered !== undefined) {
+        handleRegistrationConfirmed(msg.registered);
+    }
+}
+
+function handleGameStatus(msg) {
+    handleGameStatusChanged(msg.status, msg.controllers, msg.round);
+}
+
+async function playSequenceAndStartInput(sequence, timeout) {
+    console.log("method playSequenceAndStarInput is called ") ;
+    setInputsEnabled(false);
+    await playColorSequence(sequence);
+    
     setTimeout(() => {
-        oscillator.stop();
-        context.close();
-    }, duration);
+        gameState.gameActive = true;
+        gameState.inputStartTime = Date.now();
+        setInputsEnabled(true);
+        showMessage(`Your turn! You have ${Math.round(timeout/1000)}s`);
+    }, 1000);
+}
+
+function handleInputFeedback(result) {
+    console.log(`📢 Feedback: ${result}`);
+    
+    switch(result) {
+        case 'CORRECT':
+            showMessage('✅ Correct!');
+            break;
+        case 'SEQUENCE_COMPLETED':
+            showMessage('🎯 Sequence completed!');
+            gameState.gameActive = false;
+            setInputsEnabled(false);
+            break;
+        case 'ELIMINATED':
+        case 'WRONG_COLOR':
+            handleElimination('Wrong color', null);
+            break;
+        case 'GAME_NOT_PLAYING':
+            showMessage('⚠️ Game not active');
+            gameState.gameActive = false;
+            setInputsEnabled(false);
+            break;
+    }
+}
+
+function handleElimination(reason, finalScore) {
+    gameState.isEliminated = true;
+    gameState.gameActive = false;
+    gameState.isReady = false;
+    
+    setInputsEnabled(false);
+    
+    const button = document.getElementById('readyButton');
+    if (button) {
+        button.classList.remove('ready-state');
+        button.textContent = 'Eliminated';
+        button.disabled = true;
+    }
+    
+    const scoreText = finalScore ? ` (Score: ${finalScore.toFixed(2)})` : '';
+    showMessage(`💀 Eliminated: ${reason}${scoreText}`, 'error');
+    hideGameInfo();
+}
+
+function handleGameStatusChanged(status, controllers, round) {
+    console.log(`🎮 Game status: ${status}`);
+    
+    switch(status) {
+        case 'WAITING':
+            resetGameState();
+            showMessage('Waiting for players...');
+            break;
+        case 'PLAYING':
+            showMessage('Game started!');
+            break;
+        case 'FINISHED':
+            gameState.gameActive = false;
+            setInputsEnabled(false);
+            showMessage('🏆 Game finished!');
+            break;
+    }
+}
+
+// ========== UTILITAIRES ==========
+
+function resetGameState() {
+    gameState.gameActive = false;
+    gameState.isEliminated = false;
+    gameState.currentSequence = [];
+    gameState.currentRound = 0;
+    gameState.playerInputs = [];
+    
+    setInputsEnabled(false);
+    hideGameInfo();
+    
+    const button = document.getElementById('readyButton');
+    if (button) {
+        button.disabled = false;
+        button.classList.remove('ready-state');
+        button.textContent = 'Ready';
+    }
+    gameState.isReady = false;
+}
+
+function setInputsEnabled(enabled) {
+    const quarters = document.querySelectorAll('.controller-quarter');
+    quarters.forEach(quarter => {
+        if (enabled && !gameState.isEliminated) {
+            quarter.style.pointerEvents = 'auto';
+            quarter.style.opacity = '1';
+        } else {
+            quarter.style.pointerEvents = 'none';
+            quarter.style.opacity = '0.5';
+        }
+    });
+}
+
+// ========== FONCTIONS AUDIO ET VISUELLES ==========
+
+let audioContext = null;
+
+function getAudioContext() {
+    if (!audioContext) {
+        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    return audioContext;
+}
+
+function playTone(frequency, duration = 300) {
+    try {
+        const context = getAudioContext();
+        const oscillator = context.createOscillator();
+        const gainNode = context.createGain();
+        
+        oscillator.type = 'sine';
+        oscillator.frequency.value = frequency;
+        oscillator.connect(gainNode);
+        gainNode.connect(context.destination);
+        gainNode.gain.value = 0.2;
+        
+        oscillator.start();
+        setTimeout(() => {
+            try {
+                oscillator.stop();
+                oscillator.disconnect();
+                gainNode.disconnect();
+            } catch (e) {}
+        }, duration);
+        
+    } catch (error) {
+        console.error('Audio error:', error);
+    }
+}
+
+window.addEventListener('click', () => {
+    try {
+        const ctx = getAudioContext();
+        if (ctx.state === 'suspended') {
+            ctx.resume();
+        }
+    } catch (error) {
+        console.error('Audio context error:', error);
+    }
+}, { once: true });
+
+function playColorTone(color) {
+    const quarter = document.querySelector(`[data-color="${color}"]`);
+    if (quarter) {
+        const frequency = parseInt(quarter.getAttribute('data-tone'), 10);
+        if (frequency && !isNaN(frequency)) {
+            playTone(frequency);
+        }
+    }
 }
 
 async function playColorSequence(colors) {
-    for (const color of colors) {
-        const button = document.querySelector(`.color-button[data-color="${color}"]`);
-        if (button) {
-            button.classList.add("active");
-            const tone = parseInt(button.getAttribute("data-tone"), 10);
-            playTone(tone);
-            await new Promise(resolve => setTimeout(resolve, 400));
-            button.classList.remove("active");
-            await new Promise(resolve => setTimeout(resolve, 100));
+    console.log("i am called playcolorSequence...") ;
+    if (!Array.isArray(colors)) return;
+    
+    for (const Color of colors) {
+        const color = Color.toLowerCase() ;
+        console.log(color) ;
+        const quarter = document.querySelector(`[data-color="${color}"]`);
+        if (quarter) {
+            quarter.classList.add("active");
+            playColorTone(color);
+            await new Promise(resolve => setTimeout(resolve, 600));
+            quarter.classList.remove("active");
+            await new Promise(resolve => setTimeout(resolve, 200));
         }
     }
 }
 
-// Todo: Demo maybe not for students remove code later!
-const demoButton = document.createElement("button");
-demoButton.textContent = "Start Singleplayer Demo";
-demoButton.id = 'demo-button';
-document.body.appendChild(demoButton);
-demoButton.addEventListener('click', startDemo);
+function triggerColorFlash(color) {
+    const quarter = document.querySelector(`[data-color="${color}"]`);
+    if (quarter) {
+        quarter.style.filter = 'brightness(1.8)';
+        setTimeout(() => {
+            quarter.style.filter = '';
+        }, 200);
+    }
+}
 
-const demoGame = {
-    currentSequence: [],
-    expectedIndex: 0,
-    playtime: 0,
-    round: 0,
-    isRunning: false,
-    currentIntervalId: null
+function showGameInfo() {
+    const gameInfo = document.getElementById('gameInfo');
+    const welcomeMessage = document.getElementById('welcomeMessage');
+    
+    if (gameInfo) gameInfo.style.display = 'flex';
+    if (welcomeMessage) welcomeMessage.style.display = 'none';
+}
+
+function hideGameInfo() {
+    const gameInfo = document.getElementById('gameInfo');
+    const welcomeMessage = document.getElementById('welcomeMessage');
+    
+    if (gameInfo) gameInfo.style.display = 'none';
+    if (welcomeMessage) welcomeMessage.style.display = 'block';
+}
+
+function updateScore(score) {
+    const element = document.getElementById('gameScore');
+    if (element) element.textContent = score;
+}
+
+function updateTime(timeMs) {
+    const element = document.getElementById('gameTime');
+    if (element) element.textContent = timeMs + 'ms';
+}
+
+function showMessage(message, type = 'success') {
+    const messageDiv = document.createElement('div');
+    const bgColor = type === 'error' ? 
+        'linear-gradient(135deg, #ff3333, #cc0000)' : 
+        'linear-gradient(135deg, #33ff33, #00cc00)';
+    
+    messageDiv.style.cssText = `
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        background: ${bgColor};
+        color: white;
+        padding: 15px 20px;
+        border-radius: 8px;
+        font-family: var(--font-tech);
+        font-size: 12px;
+        z-index: 1000;
+        animation: slideIn 0.3s ease-out;
+        box-shadow: 0 0 20px rgba(51, 255, 51, 0.5);
+        max-width: 300px;
+        word-wrap: break-word;
+    `;
+    messageDiv.textContent = message;
+    
+    document.body.appendChild(messageDiv);
+    
+    setTimeout(() => {
+        messageDiv.style.animation = 'slideOut 0.3s ease-out forwards';
+        setTimeout(() => {
+            if (document.body.contains(messageDiv)) {
+                document.body.removeChild(messageDiv);
+            }
+        }, 300);
+    }, 3000);
+}
+
+// CSS pour animations
+const messageStyle = document.createElement('style');
+messageStyle.textContent = `
+    @keyframes slideIn {
+        from { transform: translateX(100%); opacity: 0; }
+        to { transform: translateX(0); opacity: 1; }
+    }
+    @keyframes slideOut {
+        from { transform: translateX(0); opacity: 1; }
+        to { transform: translateX(100%); opacity: 0; }
+    }
+`;
+document.head.appendChild(messageStyle);
+
+// Fonctions de test
+window.testGame = {
+    playSequence: (colors) => playColorSequence(colors || ['green', 'red', 'yellow', 'blue']),
+    showGameInfo: showGameInfo,
+    hideGameInfo: hideGameInfo,
+    updateScore: (score) => updateScore(score || 42),
+    updateTime: (time) => updateTime(time || 1250),
+    resetGame: resetGameState,
+    toggleReady: toggleReadyState,
+    gameState: gameState,
+    mqttStatus: () => mqttClient ? 'Connected' : 'Disconnected'
 };
 
-async function startDemo() {
-    demoButton.disabled = true;
-    demoGame.isRunning = true;
-    demoGame.currentSequence = [getRandomColor()];
-    demoGame.playtime = 0;
-    demoGame.round = 1;
-    demoGame.expectedIndex = 0;
-
-    await playColorSequence(demoGame.currentSequence);
-    demoGame.currentIntervalId = setInterval(() => updateLCD(`Demo ${demoGame.round}`, `Playtime: ${++demoGame.playtime}ms`), 1);
-}
-
-const colors = ["green", "red", "yellow", "blue"];
-
-function getRandomColor() {
-    return colors[Math.floor(Math.random() * colors.length)];
-}
-
-document.querySelectorAll('.color-button').forEach(button => {
-    button.addEventListener('click', async (event) => {
-        if (!demoGame.isRunning) return;
-
-        const color = event.target.getAttribute('data-color');
-        // Wrong color pressed? => End demo
-        if (color !== demoGame.currentSequence[demoGame.expectedIndex]) {
-            clearInterval(demoGame.currentIntervalId);
-            updateLCD(`Demo ${demoGame.round}`, `Playtime: ${demoGame.playtime}ms`, 'Ended');
-            demoButton.disabled = false;
-            demoGame.isRunning = false;
-        } else {
-            demoGame.expectedIndex++;
-            // End of sequence? => Start next sequence with one more color
-            if (demoGame.expectedIndex === demoGame.currentSequence.length) {
-                clearInterval(demoGame.currentIntervalId);
-                await new Promise(resolve => setTimeout(resolve, 1000));
-
-                demoGame.currentSequence.push(getRandomColor());
-                demoGame.expectedIndex = 0;
-                demoGame.round++;
-
-                updateLCD(`Demo ${demoGame.round}`, `Playtime: ${++demoGame.playtime}ms`)
-                await playColorSequence(demoGame.currentSequence);
-                demoGame.currentIntervalId = setInterval(() => updateLCD(`Demo ${demoGame.round}`, `Playtime: ${demoGame.playtime++}ms`), 1);
-            }
-        }
-    });
-});
+console.log('🎮 Controller.js standalone loaded successfully. Use window.testGame for testing.');

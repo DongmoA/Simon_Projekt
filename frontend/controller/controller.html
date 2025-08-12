@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Simon Controller - Minecraft Arena</title>
     <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P:wght@400&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/frontend/controller/controller.css">
+    <link rel="stylesheet" href="/controller.css">
 </head>
 <body>
     <div class="pixel-grid"></div>
@@ -51,7 +51,10 @@
 
         <button class="ready-button" id="readyButton">Ready</button>
     </div>
+   
+    <script src="/MqttConfig.js"></script>
+    <script src="/Mqtt.js"></script>
 
-    <script src="/frontend/controller/controller.js"></script>
+    <script defer type="module" src="/controller.js"></script>
 </body>
 </html>
