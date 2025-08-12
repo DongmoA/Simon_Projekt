@@ -2,9 +2,9 @@ let players = [];
 let lobbyState = 'waiting'; // 'waiting' or 'playing'
 let currentEditingPlayer = null;
 let mqttClient = null; // Nouveau: client MQTT pour le lobby
-let pollingInterval = null; // ✅ NOUVEAU : Référence au polling pour pouvoir l'arrêter
+let pollingInterval = null; // ✅ NEW: Reference to polling to be able to stop it
 
-// ✅ NOUVEAU : Configuration backend pour l'édition du nom
+// ✅ NEW: Backend configuration for name editing
 const CONFIG = {
     BACKEND_URL: '', // Sera rempli automatiquement
     API_ENDPOINTS: {
@@ -17,7 +17,7 @@ const CONFIG = {
     }
 };
 
-// ✅ SIMPLIFIÉ : Messages d'erreur basiques
+// ✅ SIMPLIFIED: Basic error messages
 const ERROR_MESSAGES = {
     EMPTY_FIELDS: 'Bitte füllen Sie alle Felder aus',
     NAME_TOO_SHORT: 'Der Name muss mindestens 3 Zeichen lang sein',
@@ -25,13 +25,13 @@ const ERROR_MESSAGES = {
     NETWORK_ERROR: 'Netzwerkfehler. Bitte versuchen Sie es später erneut'
 };
 
-// ✅ NOUVEAU : Messages de succès en allemand
+// ✅ NEW: Success messages in German
 const SUCCESS_MESSAGES = {
     USERNAME_UPDATED: 'Benutzername erfolgreich aktualisiert!',
     PLAYER_UPDATED: 'Spieler erfolgreich aktualisiert!'
 };
 
-// ✅ NOUVEAU : Configuration des avatars avec vrais fichiers (comme dans home.js)
+// ✅ NEW: Avatar configuration with real files (like in home.js)
 const avatarOptions = [
     { id: 1, name: 'Avatar 1', class: 'avatar-1' },
     { id: 2, name: 'Avatar 2', class: 'avatar-2' },
@@ -69,7 +69,7 @@ document.addEventListener('DOMContentLoaded', function() {
     // Attendre un peu avant de configurer les événements pour s'assurer que toutes les fonctions sont définies
     setTimeout(() => {
         setupEventListeners();
-        setupNameValidation(); // ✅ NOUVEAU : Initialiser la validation du nom
+        setupNameValidation(); // ✅ NEW: Initialize name validation
         document.body.classList.add('loaded');
     }, 100);
 });
@@ -84,7 +84,7 @@ function initializeLobby() {
     updateLobbyStatus();
 }
 
-// ✅ NOUVEAU : Fonctions utilitaires pour la gestion des utilisateurs
+// ✅ NEW: Utility functions for user management
 function getCurrentUser() {
     const userData = localStorage.getItem(CONFIG.STORAGE_KEYS.USER);
     return userData ? JSON.parse(userData) : null;
@@ -105,7 +105,7 @@ function getBackendUrl() {
     }
 }
 
-// ✅ NOUVEAU : Fonction pour afficher des messages avec style
+// ✅ NEW: Function to display styled messages
 function showMessage(message, type = 'info') {
     const messageDiv = document.createElement('div');
     
@@ -286,7 +286,7 @@ function handleLobbyStatusUpdate(message) {
 // ==================== CHARGEMENT DES JOUEURS ====================
 
 async function loadPlayersFromServer() {
-    // ✅ NOUVEAU : Ne pas recharger si on est en mode édition
+    // ✅ NEW: Don't reload if in edit mode
     if (currentEditingPlayer) {
         console.log('📡 Skipping server reload - player being edited');
         return;
@@ -314,7 +314,7 @@ async function loadPlayersFromServer() {
                         avatar: avatar
                     };
                     
-                    // ✅ DEBUG DÉTAILLÉ : Afficher toutes les propriétés
+                    // ✅ DETAILED DEBUG: Display all properties
                     console.log(`📡 Mapped player:`, {
                         originalUsername: player.username,
                         mappedName: mappedPlayer.name,
@@ -352,7 +352,7 @@ function startPeriodicPolling() {
     console.log('📡 Started periodic polling for lobby updates');
 }
 
-// ✅ NOUVEAU : Arrêter le polling pendant l'édition
+// ✅ NEW: Stop polling during editing
 function stopPeriodicPolling() {
     if (pollingInterval) {
         clearInterval(pollingInterval);
@@ -361,7 +361,7 @@ function stopPeriodicPolling() {
     }
 }
 
-// ✅ NOUVEAU : Redémarrer le polling après l'édition
+// ✅ NEW: Restart polling after editing
 function restartPeriodicPolling() {
     if (!pollingInterval) {
         startPeriodicPolling();
@@ -473,7 +473,7 @@ function updatePlayersDisplay() {
     // Update player count
     playerCount.textContent = players.length;
     
-    // ✅ DEBUG : Afficher l'état des joueurs avant l'affichage
+    // ✅ DEBUG: Display player state before display
     console.log('🎯 updatePlayersDisplay - État des joueurs:', players.map(p => ({
         name: p.name,
         username: p.username,
@@ -535,7 +535,7 @@ function createPlayerRow(player) {
     // Utiliser le bon nom de propriété (name ou username)
     const playerName = player.name || player.username || 'Unknown Player';
     
-    // ✅ DEBUG : Afficher ce qui est utilisé pour l'affichage
+    // ✅ DEBUG: Display what is used for display
     console.log('🎨 createPlayerRow - Données du joueur:', {
         playerName: playerName,
         playerNameSource: player.name ? 'name' : 'username',
@@ -639,10 +639,10 @@ function editPlayer(controllerId) {
         return;
     }
     
-    // ✅ SIMPLIFIÉ : Pas de vérification de permissions, édition directe
+    // ✅ SIMPLIFIED: No permission check, direct editing
     console.log('✏️ Édition du joueur:', player.name, 'via contrôleur:', player.controllerId);
     
-    // ✅ NOUVEAU : Arrêter le polling pendant l'édition
+    // ✅ NEW: Stop polling during editing
     stopPeriodicPolling();
     
     currentEditingPlayer = player;
@@ -654,7 +654,7 @@ function showEditPlayerPopup(player) {
     const nameInput = document.getElementById('editPlayerName');
     const avatarSelection = document.getElementById('avatarSelection');
     
-    // ✅ NOUVEAU : Affichage avec vrais avatars (comme dans home.js)
+    // ✅ NEW: Display with real avatars (like in home.js)
     const playerInfo = popup.querySelector('.player-info');
     if (playerInfo) {
         playerInfo.innerHTML = `
@@ -675,7 +675,7 @@ function showEditPlayerPopup(player) {
     // Set current name
     nameInput.value = player.name;
     
-    // ✅ NOUVEAU : Générer les options d'avatar avec vrais fichiers (comme dans home.js)
+    // ✅ NEW: Generate avatar options with real files (like in home.js)
     avatarSelection.innerHTML = '';
     avatarOptions.forEach(avatar => {
         const avatarDiv = document.createElement('div');
