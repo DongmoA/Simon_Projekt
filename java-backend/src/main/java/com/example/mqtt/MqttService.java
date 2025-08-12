@@ -14,9 +14,13 @@ import java.util.List;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.Set;
+import java.util.HashMap;
+import com.example.game.GameStateManager;
+import io.vertx.core.buffer.Buffer;
 
 /**
- * MQTT Service - Intégration avec GameService
+ * MQTT Service - Intégration avec GameService + Lobby System
+ * 🎮 Version mergée : Logique de jeu (Alex) + Système lobby (Ami)
  */
 public class MqttService {
     private static final Logger logger = LoggerFactory.getLogger(MqttService.class);
@@ -24,31 +28,65 @@ public class MqttService {
     private final PlayerService playerService;
     private final GameService gameService;
     private final MqttClient mqttClient;
+    private final Vertx vertx; // Référence à Vertx (ami)
     
+    // 🎮 ALEX : Liste pour GameService
+    public List<String> controllers = new ArrayList<>();
+    
+    // 🔵 AMI : Système de connexion avancé
     private final List<String> registeredControllers = new ArrayList<>();
+    private final Map<String, Long> controllerLastSeen = new HashMap<>();
+    private final long CONTROLLER_TIMEOUT = 60000; // 60 secondes
     
-   public MqttService(Vertx vertx, MqttClient mqttClient) {
-    this.playerService = PlayerService.getInstance();
-    this.playerService.setVertx(vertx);
-    this.gameService = new GameService();
-    this.mqttClient = mqttClient;
-    
-    // ✅ AJOUTEZ CETTE LIGNE CRUCIALE :
-    this.gameService.setMqttService(this);
-    
-    logger.info("🎮 MqttService initialized with GameService integration");
-}
+    public MqttService(Vertx vertx, MqttClient mqttClient) {
+        this.playerService = PlayerService.getInstance();
+        this.playerService.setVertx(vertx);
+        this.gameService = new GameService();
+        this.mqttClient = mqttClient;
+        this.vertx = vertx; // Initialiser vertx
+        
+        // ✅ ALEX : Ligne cruciale pour GameService
+        this.gameService.setMqttService(this);
+        
+        // 🔵 AMI : Intégration GameStateManager
+        GameStateManager gameStateManager = GameStateManager.getInstance(vertx);
+        gameStateManager.setMqttService(this);
+        
+        // 🔵 AMI : Démarrer systèmes avancés
+        startControllerCleanupTimer();
+        registerEventBusConsumers();
+        
+        logger.info("🎮 MqttService initialized with GameService integration + Lobby system");
+    }
     
     /**
      * Handle controller ready message
+     * 🔵 AMI : Version avec GameStateManager + 🎮 ALEX : checkAndStartGame
      */
     public void handleControllerReady(String controllerId, boolean isReady) {
-        logger.info("Controller {} ready status: {}", controllerId, isReady);
+        logger.info("🎮 Controller {} ready status: {}", controllerId, isReady);
         
+        // 🔵 AMI : Mettre à jour le statut du joueur dans GameStateManager
+        GameStateManager gameStateManager = GameStateManager.getInstance(vertx);
+        Integer playerId = gameStateManager.getPlayerForController(controllerId);
+        
+        if (playerId != null) {
+            gameStateManager.updatePlayerStatus(playerId, isReady)
+                .onSuccess(sessionInfo -> {
+                    logger.info("✅ Player {} (controller: {}) status updated to: {}", 
+                        playerId, controllerId, isReady ? "READY" : "WAITING");
+                    publishLobbyUpdate();
+                })
+                .onFailure(error -> {
+                    logger.error("❌ Failed to update player status: {}", error.getMessage());
+                });
+        } else {
+            logger.warn("⚠️ No player found for controller: {}", controllerId);
+        }
+        
+        // 🎮 ALEX : Logique de démarrage automatique
         if (isReady) {
             logger.info("✅ {} is ready to play", controllerId);
-            
-            // Vérifier si on peut démarrer le jeu automatiquement
             checkAndStartGame();
         } else {
             logger.info("❌ {} is not ready", controllerId);
@@ -56,44 +94,174 @@ public class MqttService {
     }
     
     /**
-     * Handle controller register message
+     * 🔵 AMI : Publier les mises à jour du lobby via MQTT
      */
-    public List<String> controllers = new ArrayList<>();
+    private void publishLobbyUpdate() {
+        try {
+            GameStateManager gameStateManager = GameStateManager.getInstance(vertx);
+            JsonObject sessionInfo = gameStateManager.getSessionInfo();
+            
+            JsonObject playerUpdate = new JsonObject()
+                .put("type", "player_list_update")
+                .put("players", sessionInfo.getJsonArray("players"))
+                .put("playerCount", sessionInfo.getInteger("playerCount"))
+                .put("timestamp", System.currentTimeMillis());
+            
+            publishMessage("group-53/lobby/players", playerUpdate);
+            
+            logger.debug("📡 Published lobby update: {} players", 
+                sessionInfo.getInteger("playerCount"));
+                
+        } catch (Exception e) {
+            logger.error("❌ Error publishing lobby update: {}", e.getMessage());
+        }
+    }
 
+    /**
+     * Handle controller register message
+     * 🔵 AMI : Système avancé + 🎮 ALEX : Synchronisation avec controllers list
+     */
     public void handleControllerRegister(String controllerId, boolean register) {
         if (register) {
-            // Éviter les doublons
+            // 🔵 AMI : Mettre à jour le timestamp de dernière activité
+            controllerLastSeen.put(controllerId, System.currentTimeMillis());
+            
+            // Ajouter seulement si pas déjà présent
             if (!registeredControllers.contains(controllerId)) {
+                // 🔵 AMI : Enregistrement standard
                 playerService.addControllers(controllerId);
-                controllers.add(controllerId);
                 registeredControllers.add(controllerId);
-                logger.info("🎮 {} has registered (total: {})", controllerId, registeredControllers.size());
-                checkAndStartGame();
+                
+                // 🎮 ALEX : Synchroniser avec ta liste controllers
+                controllers.add(controllerId);
+                
+                logger.info("🎮 {} has registered (Total: {})", controllerId, registeredControllers.size());
+                
+                // 🔵 AMI : Système lobby
+                sendRegistrationConfirmation(controllerId, true);
+                publishControllerListUpdate();
             } else {
-                logger.debug("🔄 {} already registered, confirming", controllerId);
+                logger.debug("🎮 {} already registered, updating timestamp", controllerId);
             }
-            // Toujours envoyer confirmation
-            sendRegistrationConfirmation(controllerId, true);
+            
+            // 🎮 ALEX : Vérification démarrage automatique
+            checkAndStartGame();
             
         } else {
-            // Nettoyage complet
-            boolean wasRegistered = registeredControllers.contains(controllerId);
-            playerService.removeControllers(controllerId);
-            controllers.remove(controllerId);
-            registeredControllers.remove(controllerId);
-            
-            if (wasRegistered) {
-                logger.info("🚪 {} has logged out (remaining: {})", controllerId, registeredControllers.size());
-            } else {
-                logger.debug("🚪 {} logout ignored (not registered)", controllerId);
-            }
-            
-            sendRegistrationConfirmation(controllerId, false);
+            logger.info("🔌 Explicit disconnect received from: {}", controllerId);
+            removeController(controllerId);
         }
     }
     
     /**
-     * Handle controller input (color + position + time)
+     * 🔵 AMI : Gérer les messages de heartbeat
+     */
+    public void handleControllerHeartbeat(String controllerId) {
+        controllerLastSeen.put(controllerId, System.currentTimeMillis());
+        logger.debug("💓 Heartbeat received from: {}", controllerId);
+    }
+    
+    /**
+     * 🔵 AMI : Supprimer un contrôleur proprement + 🎮 ALEX : Sync controllers
+     */
+    private void removeController(String controllerId) {
+        // 🔵 AMI : Nettoyage standard
+        playerService.removeControllers(controllerId);
+        registeredControllers.remove(controllerId);
+        controllerLastSeen.remove(controllerId);
+        
+        // 🎮 ALEX : Synchroniser avec ta liste
+        controllers.remove(controllerId);
+        
+        logger.info("🔌 {} has disconnected (Total: {})", controllerId, registeredControllers.size());
+        
+        // 🔵 AMI : Notifications lobby
+        sendRegistrationConfirmation(controllerId, false);
+        publishControllerListUpdate();
+    }
+    
+    /**
+     * 🔵 AMI : Timer de nettoyage des contrôleurs inactifs
+     */
+    private void startControllerCleanupTimer() {
+        vertx.setPeriodic(30000, timerId -> {
+            long currentTime = System.currentTimeMillis();
+            List<String> inactiveControllers = new ArrayList<>();
+            
+            for (Map.Entry<String, Long> entry : controllerLastSeen.entrySet()) {
+                String controllerId = entry.getKey();
+                long lastSeen = entry.getValue();
+                
+                if (currentTime - lastSeen > CONTROLLER_TIMEOUT) {
+                    inactiveControllers.add(controllerId);
+                    logger.warn("⏰ Controller {} inactive for {} seconds, marking for removal", 
+                        controllerId, (currentTime - lastSeen) / 1000);
+                }
+            }
+            
+            for (String controllerId : inactiveControllers) {
+                logger.info("⏰ Removing inactive controller: {}", controllerId);
+                removeController(controllerId);
+            }
+        });
+        
+        logger.info("⏰ Controller cleanup timer started (timeout: {}ms, check every 30s)", CONTROLLER_TIMEOUT);
+    }
+    
+    /**
+     * 🔵 AMI : Enregistrer les EventBus consumers
+     */
+    private void registerEventBusConsumers() {
+        // Consumer pour obtenir la liste des contrôleurs
+        vertx.eventBus().consumer("mqtt.getControllers", message -> {
+            JsonObject response = new JsonObject()
+                .put("controllers", new JsonArray(registeredControllers))
+                .put("count", registeredControllers.size())
+                .put("timestamp", System.currentTimeMillis());
+            
+            message.reply(response);
+            logger.debug("📡 EventBus: Sent controller list ({})", registeredControllers.size());
+        });
+        
+        // Consumer pour les demandes de contrôleurs
+        vertx.eventBus().consumer("player.controllers.request", message -> {
+            logger.info("📡 Received controllers request via EventBus");
+            List<String> controllers = getRegisteredControllers();
+            message.reply(new JsonObject().put("controllers", new JsonArray(controllers)));
+        });
+        
+        // Consumer pour démarrer le jeu
+        vertx.eventBus().consumer("mqtt.game.start", message -> {
+            logger.info("🎮 Received game start request via EventBus");
+            try {
+                handleGameStart();
+                message.reply(new JsonObject().put("success", true).put("message", "Game started"));
+            } catch (Exception e) {
+                logger.error("❌ Error starting game: {}", e.getMessage());
+                message.fail(500, "Failed to start game: " + e.getMessage());
+            }
+        });
+        
+        logger.info("📡 EventBus consumers registered");
+    }
+    
+    /**
+     * 🔵 AMI : Publier la liste mise à jour des contrôleurs
+     */
+    private void publishControllerListUpdate() {
+        JsonObject message = new JsonObject()
+            .put("type", "controller_list_update")
+            .put("controllers", new JsonArray(registeredControllers))
+            .put("count", registeredControllers.size())
+            .put("timestamp", System.currentTimeMillis());
+        
+        publishMessage(MqttTopics.CONNECTION_STATUS, message);
+        
+        logger.info("📡 Published controller list update: {} controllers", registeredControllers.size());
+    }
+    
+    /**
+     * 🎮 ALEX : Handle controller input (unchanged - ta logique complète)
      */
     public void handleControllerInput(String controllerId, JsonObject inputData) {
         try {
@@ -120,10 +288,10 @@ public class MqttService {
     }
     
     /**
-     * Handle game start command
+     * 🎮 ALEX : Handle game start command (ta logique avec controllers)
      */
     public void handleGameStart() {
-        logger.info("🚀 Game start command received");
+        logger.info("🚀 Game start command received with {} controllers", controllers.size());
         
         if (controllers.size() < 2) {
             logger.warn("⚠️ Not enough controllers to start game: {}", controllers.size());
@@ -131,7 +299,7 @@ public class MqttService {
             return;
         }
         
-        // Démarrer le jeu via GameService
+        // 🎮 ALEX : Démarrer le jeu via GameService avec TA liste
         boolean started = gameService.startGame(controllers);
         
         if (started) {
@@ -144,7 +312,7 @@ public class MqttService {
     }
     
     /**
-     * Handle game stop command
+     * 🎮 ALEX : Handle game stop command (unchanged)
      */
     public void handleGameStop() {
         logger.info("🛑 Game stop command received");
@@ -154,7 +322,7 @@ public class MqttService {
     }
     
     /**
-     * Vérifier et démarrer automatiquement le jeu si conditions remplies
+     * 🎮 ALEX : Vérifier et démarrer automatiquement le jeu (ta logique)
      */
     private void checkAndStartGame() {
         if (gameService.getGameState() == GameState.WAITING) {
@@ -170,18 +338,16 @@ public class MqttService {
     }
     
     /**
-     * Gérer les changements d'état du jeu
+     * 🎮 ALEX : Gérer les changements d'état du jeu (unchanged)
      */
     private void handleGameStateChange() {
         GameState currentState = gameService.getGameState();
         
         switch (currentState) {
             case FINISHED:
-                // Jeu terminé - envoyer résultats finaux
                 sendFinalResults();
                 break;
             case PLAYING:
-                // Continuer à jouer - rien de spécial à faire
                 break;
             default:
                 break;
@@ -191,7 +357,7 @@ public class MqttService {
     // ========== MÉTHODES D'ENVOI MQTT ==========
     
     /**
-     * Envoie confirmation d'enregistrement
+     * 🔵 AMI : Envoie confirmation d'enregistrement
      */
     private void sendRegistrationConfirmation(String controllerId, boolean registered) {
         JsonObject message = new JsonObject()
@@ -204,7 +370,7 @@ public class MqttService {
     }
     
     /**
-     * Envoie feedback sur l'input
+     * 🎮 ALEX : Envoie feedback sur l'input (unchanged)
      */
     private void sendInputFeedback(String controllerId, InputResult result) {
         JsonObject message = new JsonObject()
@@ -218,7 +384,7 @@ public class MqttService {
     }
     
     /**
-     * Envoie séquence aux contrôleurs actifs via topic global
+     * 🎮 ALEX : Envoie séquence avec cumulativeTime (ta version avancée)
      */
     public void sendSequenceToControllers(List<Color> sequence, Set<String> activeControllers, int timeout, long cumulativeTime) {
         JsonArray sequenceArray = new JsonArray();
@@ -230,10 +396,9 @@ public class MqttService {
             .put("sequence", sequenceArray)
             .put("round", gameService.getCurrentRound())
             .put("timeout", timeout)
-            .put("cumulativeTime", cumulativeTime)  // ✅ NOUVEAU : Temps cumulatif
+            .put("cumulativeTime", cumulativeTime)  // ✅ Ta logique avancée
             .put("timestamp", System.currentTimeMillis());
         
-        // Publier sur le topic global game/sequence
         publishMessage(MqttTopics.GAME_SEQUENCE, message);
         
         logger.info("📡 Sent sequence to {} controllers via global topic: {} (timeout: {}ms, cumulative: {}ms)", 
@@ -241,7 +406,7 @@ public class MqttService {
     }
     
     /**
-     * ✅ NOUVEAU : Envoie séquence sans temps global - chaque joueur gère son propre timer
+     * 🎮 ALEX : Envoie séquence sans temps global (ta méthode unique)
      */
     public void sendSequenceToControllersIndividual(List<Color> sequence, Set<String> activeControllers, int timeout) {
         JsonArray sequenceArray = new JsonArray();
@@ -253,10 +418,8 @@ public class MqttService {
             .put("sequence", sequenceArray)
             .put("round", gameService.getCurrentRound())
             .put("timeout", timeout)
-            // ✅ PAS de cumulativeTime - chaque joueur gère son propre timer
             .put("timestamp", System.currentTimeMillis());
         
-        // Publier sur le topic global game/sequence
         publishMessage(MqttTopics.GAME_SEQUENCE, message);
         
         logger.info("📡 Sent sequence to {} controllers (individual timers): {} (timeout: {}ms)", 
@@ -264,7 +427,7 @@ public class MqttService {
     }
     
     /**
-     * Envoie statut du jeu
+     * 🎮 ALEX : Envoie statut du jeu (unchanged)
      */
     private void sendGameStatus(String status, List<String> controllers) {
         JsonObject message = new JsonObject()
@@ -279,7 +442,7 @@ public class MqttService {
     }
     
     /**
-     * Envoie erreur de jeu
+     * 🎮 ALEX : Envoie erreur de jeu (unchanged)
      */
     private void sendGameError(String errorMessage) {
         JsonObject message = new JsonObject()
@@ -292,7 +455,7 @@ public class MqttService {
     }
     
     /**
-     * ✅ CORRIGÉ : Envoie résultats finaux avec score entier, temps en secondes, et gagnant
+     * 🎮 ALEX : Envoie résultats finaux (ta version avec détails avancés)
      */
     private void sendFinalResults() {
         Map<String, ControllerData> allControllers = gameService.getAllControllers();
@@ -300,32 +463,25 @@ public class MqttService {
         JsonObject results = new JsonObject();
         JsonArray controllersArray = new JsonArray();
         
-        // ✅ CORRECTION : Trouver le gagnant
         String winnerId = findWinner(allControllers);
         double winnerScore = winnerId != null ? allControllers.get(winnerId).getFinalScore() : 0.0;
         
         for (ControllerData data : allControllers.values()) {
             JsonObject controllerResult = new JsonObject()
                 .put("controllerId", data.controllerId)
-                // ✅ CORRECTION 1 : Score entier (arrondi)
                 .put("finalScore", Math.round(data.getFinalScore()))
-                // ✅ CORRECTION 2 : Temps en secondes avec format "X.XXXs"
                 .put("totalTime", String.format("%.3fs", data.getTotalGameTime() / 1000.0))
-                // ✅ CORRECTION 3 : finalPosition = vrai ranking (1, 2, 3...)
+                // 🎮 ALEX : Tes métriques détaillées
                 .put("finalPosition", data.getFinalPosition())
-                // ✅ NOUVEAU : Informations détaillées de progression
                 .put("completedRounds", data.getCompletedSequences())
                 .put("totalMoves", data.getTotalMoves())
-                // ✅ CORRECTION 4 : Indiquer si c'est le gagnant
                 .put("isWinner", data.controllerId.equals(winnerId));
             
             controllersArray.add(controllerResult);
         }
         
         results.put("controllers", controllersArray)
-               // ✅ CORRECTION 5 : Utiliser le nouveau getter getTotalRoundsPlayed()
                .put("totalRounds", gameService.getTotalRoundsPlayed())
-               // ✅ CORRECTION 6 : Ajouter info du gagnant
                .put("winner", winnerId != null ? winnerId : "No winner")
                .put("winnerScore", Math.round(winnerScore))
                .put("timestamp", System.currentTimeMillis());
@@ -337,7 +493,7 @@ public class MqttService {
     }
     
     /**
-     * ✅ NOUVEAU : Trouve le gagnant avec le meilleur score
+     * 🎮 ALEX : Trouve le gagnant avec le meilleur score (unchanged)
      */
     private String findWinner(Map<String, ControllerData> controllers) {
         String winner = null;
@@ -353,10 +509,8 @@ public class MqttService {
         return winner;
     }
     
-
-    
     /**
-     * Publier un message MQTT - Version avec debug
+     * 🎮 ALEX : Publier un message MQTT - Version avec debug (ta version détaillée)
      */
     private void publishMessage(String topic, JsonObject message) {
         logger.info("🔍 Attempting to publish to topic: '{}'", topic);
@@ -394,27 +548,26 @@ public class MqttService {
     // ========== MÉTHODES APPELÉES PAR GAMESERVICE ==========
     
     /**
-     * Méthode appelée par GameService pour envoyer la séquence
+     * 🎮 ALEX : Méthode appelée par GameService (avec cumulativeTime)
      */
     public void notifySequenceToControllers(List<Color> sequence, Set<String> activeControllers, int timeout, long cumulativeTime) {
         sendSequenceToControllers(sequence, activeControllers, timeout, cumulativeTime);
     }
     
     /**
-     * ✅ NOUVEAU : Méthode pour envoyer séquence sans temps global (chaque joueur gère son timer)
+     * 🎮 ALEX : Méthode pour envoyer séquence sans temps global (ta méthode unique)
      */
     public void notifySequenceToControllersWithoutTime(List<Color> sequence, Set<String> activeControllers, int timeout) {
         sendSequenceToControllersIndividual(sequence, activeControllers, timeout);
     }
     
     /**
-     * ✅ CORRIGÉ : Méthode appelée par GameService pour notifier élimination avec score entier
+     * 🎮 ALEX : Méthode appelée par GameService pour notifier élimination (unchanged)
      */
     public void notifyControllerEliminated(String controllerId, String reason, double finalScore) {
         JsonObject message = new JsonObject()
             .put("eliminated", true)
             .put("reason", reason)
-            // ✅ CORRECTION : Score entier
             .put("finalScore", Math.round(finalScore))
             .put("timestamp", System.currentTimeMillis());
         
@@ -426,10 +579,31 @@ public class MqttService {
     }
     
     /**
-     * Méthode appelée par GameService pour notifier fin de jeu
+     * 🎮 ALEX : Méthode appelée par GameService pour notifier fin de jeu (unchanged)
      */
     public void notifyGameFinished() {
         sendFinalResults();
         sendGameStatus("FINISHED", List.copyOf(gameService.getActiveControllers()));
+    }
+    
+    /**
+     * 🔵 AMI : Obtenir la liste des contrôleurs enregistrés
+     */
+    public List<String> getRegisteredControllers() {
+        return new ArrayList<>(registeredControllers);
+    }
+    
+    /**
+     * 🔵 AMI : Obtenir le nombre de contrôleurs enregistrés
+     */
+    public int getRegisteredControllersCount() {
+        return registeredControllers.size();
+    }
+    
+    /**
+     * 🔵 AMI : Méthode publique pour publier des messages MQTT depuis GameStateManager
+     */
+    public void publishLobbyMessage(String topic, JsonObject message) {
+        publishMessage(topic, message);
     }
 }

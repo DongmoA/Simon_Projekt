@@ -424,7 +424,7 @@ public class PlayerController {
    }
 
    public void handleSessionInfo(RoutingContext ctx) {
-    playerService.handleSessionInfo(ctx);
+    playerService.handleGetSessionInfo(ctx);
    }
 
    public void handlePlayerReady(RoutingContext ctx) {
@@ -442,5 +442,17 @@ public class PlayerController {
 
    public void  handleReadyControllers(RoutingContext ctx) {
     playerService.handleReadyController(ctx) ;
+   }
+   
+   public void handleControllerDisconnect(RoutingContext ctx) {
+    playerService.handleControllerDisconnect(ctx);
+   }
+
+   public void handleCheckControllerAvailability(RoutingContext ctx) {
+    playerService.handleCheckControllerAvailability(ctx);
+   }
+
+   public void handleGameStart(RoutingContext ctx) {
+    playerService.handleGameStart(ctx);
    }
 }

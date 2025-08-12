@@ -62,21 +62,21 @@ async function initializeLobby() {
         // Créer les particules
         createParticles();
         
-        // Ajouter le joueur principal
-        addPlayer(playerId, getCurrentUserName(), getCurrentUserAvatar(), true, true);
+        // Ne pas ajouter le joueur principal ici - il sera ajouté par le backend via polling
+        // addPlayer(playerId, getCurrentUserName(), getCurrentUserAvatar(), true, true);
         
-        // Simuler l'arrivée de joueurs
-        setTimeout(() => simulatePlayerActivity(), 2000);
+        // Simuler l'arrivée de joueurs (désactivé pour le moment)
+        // setTimeout(() => simulatePlayerActivity(), 2000);
         
         // Animation d'entrée
         setTimeout(() => {
             document.body.classList.add('loaded');
         }, 100);
         
-        // Démarrer le monitoring
+        // Démarrer le monitoring (inclut le polling du backend)
         startMonitoring();
         
-        console.log('✅ Lobby initialisé avec succès');
+        console.log('✅ Lobby initialisé avec succès - en attente des données du backend');
         
     } catch (error) {
         console.error('❌ Erreur lors de l\'initialisation:', error);
@@ -149,6 +149,15 @@ function getAvatarUrl(avatarId) {
  */
 function getCurrentUser() {
     try {
+        // Essayer d'abord la nouvelle clé 'currentUser'
+        const currentUserJson = localStorage.getItem('currentUser');
+        if (currentUserJson) {
+            const user = JSON.parse(currentUserJson);
+            console.log('✅ User data from localStorage (currentUser):', user);
+            return user;
+        }
+        
+        // Fallback vers l'ancienne clé
         const userJson = localStorage.getItem(CONFIG.STORAGE_KEYS.USER);
         if (!userJson) {
             console.log('❌ Aucune donnée utilisateur dans localStorage');
@@ -156,7 +165,7 @@ function getCurrentUser() {
         }
         
         const user = JSON.parse(userJson);
-        console.log('✅ User data from localStorage:', user);
+        console.log('✅ User data from localStorage (legacy):', user);
         
         // Vérifier si on a un playerId
         if (user.userInfo && user.userInfo.playerId) {
@@ -189,6 +198,11 @@ function getCurrentUserName() {
  * Obtenir l'avatar actuel de l'utilisateur
  */
 function getCurrentUserAvatar() {
+    const user = getCurrentUser();
+    if (user && user.avatarId) {
+        return user.avatarId;
+    }
+    
     // D'abord essayer depuis le profil utilisateur
     if (currentUserProfile && currentUserProfile.avatar) {
         return currentUserProfile.avatar;
@@ -200,8 +214,7 @@ function getCurrentUserAvatar() {
         return savedAvatar.replace('.jpeg', '');
     }
     
-    // Par défaut
-    return 1;
+    return 1; // Avatar par défaut
 }
 
 /**
@@ -256,7 +269,7 @@ function initializeFallback() {
 
 // === GESTION DES JOUEURS ===
 
-function addPlayer(id, name, avatarIndex, isYou = false, host = false) {
+function addPlayer(id, name, avatarIndex, isYou = false, host = false, status = 'WAITING', controllerId = '') {
     const playerCard = document.getElementById(`player-${id}`);
     if (!playerCard) return;
     
@@ -264,9 +277,11 @@ function addPlayer(id, name, avatarIndex, isYou = false, host = false) {
         id,
         name,
         avatar: avatarIndex,
-        isReady: false,
+        isReady: status === 'READY',
         isHost: host,
-        isYou
+        isYou,
+        status: status,
+        controllerId: controllerId
     };
     
     playerCard.className = `player-slot occupied ${host ? 'host' : ''}`;
@@ -275,13 +290,33 @@ function addPlayer(id, name, avatarIndex, isYou = false, host = false) {
     const displayName = isYou ? `${name} (Du)` : name;
     const avatarUrl = getAvatarUrl(avatarIndex);
     
+    // Déterminer le statut à afficher
+    let statusText = 'Wartend';
+    let statusClass = 'status-waiting';
+    
+    if (status === 'READY') {
+        statusText = 'Bereit!';
+        statusClass = 'status-ready';
+        playerCard.classList.add('ready');
+    } else if (status === 'ACTIVE') {
+        statusText = 'Aktiv';
+        statusClass = 'status-active';
+    } else if (status === 'ELIMINATED') {
+        statusText = 'Eliminiert';
+        statusClass = 'status-eliminated';
+    } else if (status === 'WINNER') {
+        statusText = 'Gewinner!';
+        statusClass = 'status-winner';
+    }
+    
     playerCard.innerHTML = `
         ${host ? '<div class="host-crown">👑</div>' : ''}
         <img src="${avatarUrl}" alt="${displayName}" class="player-avatar-slot" 
              onerror="console.error('❌ Erreur chargement avatar:', this.src); this.style.border='2px solid red';"
              onload="console.log('✅ Avatar chargé:', this.src);">
         <div class="player-name-slot">${displayName}</div>
-        <div class="player-status-slot status-waiting">Wartend</div>
+        <div class="player-status-slot ${statusClass}">${statusText}</div>
+        ${controllerId ? `<div class="controller-id">🎮 ${controllerId}</div>` : ''}
     `;
     
     updatePlayerCount();
@@ -300,7 +335,7 @@ function addPlayer(id, name, avatarIndex, isYou = false, host = false) {
         }, 100);
     }
     
-    console.log(`👤 Spieler hinzugefügt: ${name} (ID: ${id})`);
+    console.log(`👤 Spieler hinzugefügt: ${name} (ID: ${id}, Status: ${status}, Controller: ${controllerId})`);
 }
 
 function removePlayer(id) {
@@ -681,6 +716,9 @@ function startMonitoring() {
     // Ping simulation
     setInterval(updatePing, 3000);
     
+    // Polling des mises à jour du lobby depuis le backend
+    setInterval(pollLobbyUpdates, 2000);
+    
     // Messages d'aide occasionnels
     const tips = [
         '💡 Tipp: Konzentriere dich auf die Reihenfolge!',
@@ -698,6 +736,91 @@ function startMonitoring() {
     }, 30000);
     
     console.log('📊 Monitoring gestartet');
+}
+
+/**
+ * Polling des mises à jour du lobby depuis le backend
+ */
+async function pollLobbyUpdates() {
+    try {
+        const response = await fetch(`${CONFIG.BACKEND_URL}/api/session/info`, {
+            method: 'GET',
+            headers: {
+                'Content-Type': 'application/json'
+            }
+        });
+
+        if (response.ok) {
+            const sessionData = await response.json();
+            
+            if (sessionData.success && sessionData.session) {
+                console.log('📡 Session update received:', sessionData.session);
+                updateLobbyFromBackend(sessionData.session);
+            }
+        }
+    } catch (error) {
+        console.error('❌ Error polling lobby updates:', error);
+    }
+}
+
+/**
+ * Mettre à jour le lobby avec les données du backend
+ */
+function updateLobbyFromBackend(sessionInfo) {
+    // Vider la liste des joueurs existante
+    const playersContainer = document.getElementById('playersList');
+    if (playersContainer) {
+        playersContainer.innerHTML = '';
+    }
+    
+    // Ajouter tous les joueurs du backend
+    if (sessionInfo.players && Array.isArray(sessionInfo.players)) {
+        sessionInfo.players.forEach(player => {
+            const isCurrentUser = player.playerId === getCurrentUser()?.playerId;
+            const isHost = player.joinOrder === 1; // Le premier joueur est l'hôte
+            
+            addPlayer(
+                player.playerId,
+                player.username,
+                player.avatarId,
+                isHost,
+                isCurrentUser,
+                player.status,
+                player.controllerId
+            );
+        });
+        
+        console.log(`✅ Lobby updated with ${sessionInfo.players.length} players from backend`);
+    }
+    
+    // Mettre à jour les statistiques du lobby
+    updateLobbyStats(sessionInfo);
+}
+
+/**
+ * Mettre à jour les statistiques du lobby
+ */
+function updateLobbyStats(sessionInfo) {
+    const playerCount = sessionInfo.playerCount || 0;
+    const maxPlayers = sessionInfo.maxPlayers || 8;
+    
+    // Mettre à jour l'affichage du nombre de joueurs
+    const playerCountElement = document.getElementById('playerCount');
+    if (playerCountElement) {
+        playerCountElement.textContent = `${playerCount}/${maxPlayers}`;
+    }
+    
+    // Mettre à jour le statut du lobby
+    const lobbyStatusElement = document.getElementById('lobbyStatus');
+    if (lobbyStatusElement) {
+        if (playerCount >= 2) {
+            lobbyStatusElement.textContent = 'Ready to start';
+            lobbyStatusElement.className = 'status-value status-ready';
+        } else {
+            lobbyStatusElement.textContent = 'Waiting for players';
+            lobbyStatusElement.className = 'status-value status-waiting';
+        }
+    }
 }
 
 function updatePing() {

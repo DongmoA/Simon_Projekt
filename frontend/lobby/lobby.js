@@ -1,6 +1,7 @@
 let players = [];
 let lobbyState = 'waiting'; // 'waiting' or 'playing'
 let currentEditingPlayer = null;
+let mqttClient = null; // Nouveau: client MQTT pour le lobby
 
 // Avatar configurations
 const avatarOptions = [
@@ -30,50 +31,24 @@ let highScores = [
 document.addEventListener('DOMContentLoaded', function() {
     initializeLobby();
     initializeParticles();
-    setupEventListeners();
-    updatePlayersDisplay();
+    initializeMQTTConnection(); // Nouveau: initialiser MQTT
+    loadPlayersFromServer(); // Nouveau: charger les joueurs depuis le serveur
     
+    // Démarrer le polling périodique
+    startPeriodicPolling();
+    
+    // Attendre un peu avant de configurer les événements pour s'assurer que toutes les fonctions sont définies
     setTimeout(() => {
+        setupEventListeners();
         document.body.classList.add('loaded');
     }, 100);
 });
 
 function initializeLobby() {
-    console.log('Lobby initialized');
+    console.log('🎮 Lobby initialized');
     
-    // Example players data - replace with real data later
-    players = [
-        {
-            name: 'Player1',
-            controllerId: 'web-abc123',
-            avatar: avatarOptions[0], // gaming
-            totalMoves: 24,
-            time: '01:45',
-            round: 5,
-            score: 1250,
-            status: 'ready'
-        },
-        {
-            name: 'GamerX',
-            controllerId: 'web-def456',
-            avatar: avatarOptions[1], // robot
-            totalMoves: 18,
-            time: '01:12',
-            round: 4,
-            score: 980,
-            status: 'waiting'
-        },
-        {
-            name: 'SimonPro',
-            controllerId: 'web-ghi789',
-            avatar: avatarOptions[2], // wizard
-            totalMoves: 32,
-            time: '02:18',
-            round: 6,
-            score: 1580,
-            status: 'ready'
-        }
-    ];
+    // Initialiser avec une liste vide - les joueurs seront chargés depuis le serveur
+    players = [];
     
     updatePlayersDisplay();
     updateLobbyStatus();
@@ -93,6 +68,208 @@ function initializeParticles() {
     }
 }
 
+// ==================== CONNEXION MQTT LOBBY ====================
+
+function initializeMQTTConnection() {
+    // Vérifier si MQTT est disponible
+    if (typeof mqtt === 'undefined') {
+        console.warn('⚠️ MQTT library not available, using HTTP polling only');
+        return;
+    }
+    
+    try {
+        // Utiliser les variables d'environnement si disponibles
+        let brokerUrl;
+        if (typeof window.__ENV__ !== 'undefined') {
+            brokerUrl = `ws://${window.__ENV__.MQTT_BROKER_URL}:${window.__ENV__.MQTT_BROKER_PORT}`;
+        } else {
+            brokerUrl = 'ws://localhost:9001'; // Fallback
+        }
+        
+        console.log(`🔌 Connecting to MQTT broker: ${brokerUrl}`);
+        
+        mqttClient = mqtt.connect(brokerUrl, {
+            clientId: 'lobby-' + Math.random().toString(36).substring(2, 8),
+            clean: true,
+            reconnectPeriod: 5000,
+            connectTimeout: 10000
+        });
+        
+        mqttClient.on('connect', () => {
+            console.log('✅ Lobby connected to MQTT broker');
+            
+            // S'abonner aux mises à jour des joueurs
+            mqttClient.subscribe('group-53/lobby/players', (err) => {
+                if (err) {
+                    console.error('❌ Failed to subscribe to player updates:', err);
+                } else {
+                    console.log('📡 Subscribed to player updates');
+                }
+            });
+            
+            // S'abonner aux mises à jour du statut du lobby
+            mqttClient.subscribe('group-53/lobby/status', (err) => {
+                if (err) {
+                    console.error('❌ Failed to subscribe to lobby status:', err);
+                } else {
+                    console.log('📡 Subscribed to lobby status');
+                }
+            });
+        });
+        
+        mqttClient.on('message', (topic, message) => {
+            if (topic === 'group-53/lobby/players') {
+                handlePlayerUpdate(message.toString());
+            } else if (topic === 'group-53/lobby/status') {
+                handleLobbyStatusUpdate(message.toString());
+            }
+        });
+        
+        mqttClient.on('error', (error) => {
+            console.error('❌ Lobby MQTT Error:', error);
+        });
+        
+        mqttClient.on('close', () => {
+            console.log('⚠️ Lobby MQTT connection closed');
+        });
+        
+    } catch (error) {
+        console.error('❌ Failed to initialize MQTT connection:', error);
+    }
+}
+
+function handlePlayerUpdate(message) {
+    try {
+        console.log('📡 Received MQTT player update:', message);
+        
+        const data = JSON.parse(message);
+        
+        console.log('📡 Parsed MQTT data:', JSON.stringify(data, null, 2));
+        
+        if (data.type === 'player_list_update' && data.players) {
+            console.log('📡 Processing MQTT player list update:', data.players);
+            
+            // Mettre à jour la liste des joueurs
+            players = data.players.map(player => {
+                const avatarIndex = (player.avatarId - 1) % avatarOptions.length;
+                const avatar = avatarOptions[avatarIndex];
+                
+                const mappedPlayer = {
+                    ...player,
+                    avatar: avatar
+                };
+                
+                console.log(`📡 MQTT mapped player: ${mappedPlayer.username}, status: "${mappedPlayer.status}"`);
+                
+                return mappedPlayer;
+            });
+            
+            updatePlayersDisplay();
+            updateLobbyStatus();
+            
+            // Afficher une notification si de nouveaux joueurs sont connectés
+            if (data.players.length > 0) {
+                showNotification(`${data.players.length} player(s) in lobby`, 'info');
+            }
+        } else {
+            console.log('📡 MQTT message not a player list update:', data);
+        }
+    } catch (error) {
+        console.error('❌ Error parsing player update:', error);
+    }
+}
+
+function handleLobbyStatusUpdate(message) {
+    try {
+        const data = JSON.parse(message);
+        
+        if (data.status) {
+            lobbyState = data.status;
+            updateLobbyStatus();
+            console.log('📡 Lobby status updated:', data.status);
+        }
+    } catch (error) {
+        console.error('❌ Error parsing lobby status update:', error);
+    }
+}
+
+// ==================== CHARGEMENT DES JOUEURS ====================
+
+async function loadPlayersFromServer() {
+    try {
+        const response = await fetch('/api/session/info');
+        
+        if (response.ok) {
+            const data = await response.json();
+            
+            console.log('📡 Raw session data from server:', JSON.stringify(data, null, 2));
+            
+            if (data.success && data.session && data.session.players) {
+                console.log('📡 Processing players from server:', data.session.players);
+                
+                players = data.session.players.map(player => {
+                    // Mapper l'avatarId numérique vers un avatar
+                    const avatarIndex = (player.avatarId - 1) % avatarOptions.length;
+                    const avatar = avatarOptions[avatarIndex];
+                    
+                    const mappedPlayer = {
+                        ...player,
+                        name: player.username, // Le backend envoie 'username', pas 'name'
+                        avatar: avatar
+                    };
+                    
+                    console.log(`📡 Mapped player: ${mappedPlayer.name}, status: "${mappedPlayer.status}", controllerId: "${mappedPlayer.controllerId}"`);
+                    
+                    return mappedPlayer;
+                });
+                
+                updatePlayersDisplay();
+                updateLobbyStatus();
+                
+                console.log(`📡 Loaded ${players.length} players from server:`, players);
+            } else {
+                console.warn('📡 No valid session data received:', data);
+            }
+        } else {
+            console.warn('Failed to load players from server:', response.status);
+        }
+    } catch (error) {
+        console.error('Error loading players from server:', error);
+    }
+}
+
+// ==================== POLLING PÉRIODIQUE ====================
+
+function startPeriodicPolling() {
+    // Polling toutes les 2 secondes pour récupérer les mises à jour du lobby
+    setInterval(() => {
+        loadPlayersFromServer();
+    }, 2000);
+    
+    console.log('📡 Started periodic polling for lobby updates');
+}
+
+function showNotification(message, type = 'info') {
+    const notification = document.createElement('div');
+    notification.className = `notification ${type}`;
+    notification.textContent = message;
+    
+    document.body.appendChild(notification);
+    
+    setTimeout(() => {
+        notification.classList.add('show');
+    }, 100);
+    
+    setTimeout(() => {
+        notification.classList.remove('show');
+        setTimeout(() => {
+            if (document.body.contains(notification)) {
+                document.body.removeChild(notification);
+            }
+        }, 300);
+    }, 3000);
+}
+
 function setupEventListeners() {
     document.getElementById('refreshBtn').addEventListener('click', function() {
         console.log('Refreshing players...');
@@ -100,9 +277,30 @@ function setupEventListeners() {
     });
     
     document.getElementById('startGameBtn').addEventListener('click', function() {
-        console.log('Starting game...');
-        startGame();
+        console.log('🎮 Start Game button clicked!');
+        console.log('🎮 startGame function exists:', typeof startGame);
+        if (typeof startGame === 'function') {
+            console.log('🎮 Calling startGame function...');
+            startGame();
+        } else {
+            console.error('❌ startGame function not found!');
+            showMessage('Error: startGame function not available', 'error');
+        }
     });
+    
+    // Méthode alternative au cas où l'événement ne fonctionne pas
+    const startGameBtn = document.getElementById('startGameBtn');
+    if (startGameBtn) {
+        startGameBtn.onclick = function() {
+            console.log('🎮 Start Game button clicked (onclick)!');
+            if (typeof startGame === 'function') {
+                startGame();
+            } else {
+                console.error('❌ startGame function not found (onclick)!');
+                showMessage('Error: startGame function not available', 'error');
+            }
+        };
+    }
     
     document.getElementById('backBtn').addEventListener('click', function() {
         console.log('Going back to login...');
@@ -205,20 +403,23 @@ function createPlayerRow(player) {
     const statusClass = getStatusClass(player.status);
     const statusText = getStatusText(player.status);
     
+    // Utiliser le bon nom de propriété (name ou username)
+    const playerName = player.name || player.username || 'Unknown Player';
+    
     row.innerHTML = `
         <td>
             <div class="player-profile">
                 <div class="player-avatar ${player.avatar.class}">
                     ${player.avatar.emoji}
                 </div>
-                <span class="player-name">${player.name}</span>
+                <span class="player-name">${playerName}</span>
             </div>
         </td>
-        <td><span class="controller-id">${player.controllerId}</span></td>
-        <td>${player.totalMoves}</td>
-        <td>${player.time}</td>
-        <td>${player.round}</td>
-        <td>${player.score}</td>
+        <td><span class="controller-id">${player.controllerId || 'N/A'}</span></td>
+        <td>${player.totalMoves || 0}</td>
+        <td>${player.time || '00:00'}</td>
+        <td>${player.round || 0}</td>
+        <td>${player.score || 0}</td>
         <td>
             <span class="status-indicator ${statusClass}">
                 <span class="status-dot"></span>
@@ -230,7 +431,7 @@ function createPlayerRow(player) {
                 <button class="action-btn edit-btn" onclick="editPlayer('${player.controllerId}')">
                     ✏️
                 </button>
-                <button class="action-btn kick-btn" onclick="kickPlayer('${player.controllerId}', '${player.name}')">
+                <button class="action-btn kick-btn" onclick="kickPlayer('${player.controllerId}', '${playerName}')">
                     🗑️
                 </button>
             </div>
@@ -241,18 +442,24 @@ function createPlayerRow(player) {
 }
 
 function getStatusClass(status) {
-    switch (status) {
+    switch (status?.toLowerCase()) {
         case 'ready': return 'status-ready';
         case 'waiting': return 'status-waiting';
+        case 'active': return 'status-active';
+        case 'eliminated': return 'status-eliminated';
+        case 'winner': return 'status-winner';
         case 'offline': return 'status-offline';
         default: return 'status-waiting';
     }
 }
 
 function getStatusText(status) {
-    switch (status) {
+    switch (status?.toLowerCase()) {
         case 'ready': return 'Ready';
         case 'waiting': return 'Waiting';
+        case 'active': return 'Active';
+        case 'eliminated': return 'Eliminated';
+        case 'winner': return 'Winner!';
         case 'offline': return 'Offline';
         default: return 'Unknown';
     }
@@ -422,11 +629,51 @@ function refreshPlayers() {
     }, 1000);
 }
 
-function startGame() {
-    const readyPlayers = players.filter(player => player.status === 'ready');
+async function startGame() {
+    console.log('🎮 ===== startGame() function called =====');
+    
+    // Forcer une actualisation des données avant de vérifier
+    console.log('🎮 Forcing data refresh before game start...');
+    await loadPlayersFromServer();
+    
+    // Debug: Afficher les statuts de tous les joueurs
+    console.log('🎮 Players status check:', players.map(p => ({
+        name: p.name || p.username,
+        status: p.status,
+        statusType: typeof p.status,
+        controllerId: p.controllerId
+    })));
+    
+    // Debug: Afficher les données brutes des joueurs
+    console.log('🎮 Raw players data:', JSON.stringify(players, null, 2));
+    
+    // Vérifier que tous les joueurs sont ready (gérer les majuscules/minuscules)
+    const readyPlayers = players.filter(player => {
+        const status = player.status?.toString().toLowerCase().trim();
+        return status === 'ready';
+    });
+    const totalPlayers = players.length;
+    
+    console.log(`🎮 Ready players: ${readyPlayers.length}/${totalPlayers}`);
+    
+    if (totalPlayers === 0) {
+        showMessage('No players in lobby!', 'error');
+        return;
+    }
     
     if (readyPlayers.length === 0) {
         showMessage('No players are ready!', 'error');
+        return;
+    }
+    
+    if (readyPlayers.length < totalPlayers) {
+        const notReadyPlayers = players.filter(player => {
+            const isNotReady = (player.status?.toLowerCase() !== 'ready' && player.status !== 'READY');
+            console.log(`🎮 Player ${player.name}: status="${player.status}", isNotReady=${isNotReady}`);
+            return isNotReady;
+        });
+        const notReadyNames = notReadyPlayers.map(p => p.name || p.username).join(', ');
+        showMessage(`Waiting for players to be ready: ${notReadyNames}`, 'error');
         return;
     }
     
@@ -435,19 +682,42 @@ function startGame() {
         return;
     }
     
-    // Change lobby state to playing
-    setLobbyState('playing');
+    // Tous les joueurs sont ready, démarrer le jeu
+    console.log('🎮 All players ready, starting game...');
+    showMessage(`Starting game with ${readyPlayers.length} players!`, 'success');
     
-    showMessage(`Game started with ${readyPlayers.length} players!`, 'success');
-    
-    // TODO: Start game logic
-    console.log('Game starting with players:', readyPlayers);
-    
-    // Example: Automatically return to waiting after 10 seconds (for demo)
-    // setTimeout(() => {
-    //     setLobbyState('waiting');
-    //     showMessage('Game ended! Lobby is now waiting for new players.', 'info');
-    // }, 10000);
+    // Appeler le backend pour démarrer le jeu
+    startGameOnBackend();
+}
+
+async function startGameOnBackend() {
+    try {
+        const response = await fetch('/api/game/start', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                action: 'start',
+                timestamp: Date.now()
+            })
+        });
+        
+        if (response.ok) {
+            const result = await response.json();
+            if (result.success) {
+                showMessage('Game started successfully!', 'success');
+                setLobbyState('playing');
+            } else {
+                showMessage(`Failed to start game: ${result.error}`, 'error');
+            }
+        } else {
+            showMessage('Failed to start game on server', 'error');
+        }
+    } catch (error) {
+        console.error('Error starting game:', error);
+        showMessage('Error starting game', 'error');
+    }
 }
 
 function goBackToLogin() {
@@ -747,17 +1017,17 @@ window.lobbyAPI = {
 };
 
 // Example usage for external integration:
-// window.lobbyAPI.addPlayer({
-//     name: 'NewPlayer',
-//     controllerId: 'web-xyz789',
-//     avatar: window.lobbyAPI.getAvatarOptions()[0],
-//     status: 'ready'
-// });
+window.lobbyAPI.addPlayer({
+    name: 'NewPlayer',
+    controllerId: 'web-xyz789',
+     avatar: window.lobbyAPI.getAvatarOptions()[0],
+    status: 'ready'
+ });
 
-// window.lobbyAPI.updatePlayer('web-abc123', {
-//     score: 1500,
-//     round: 8,
-//     status: 'ready'
-// });
+ window.lobbyAPI.updatePlayer('web-abc123', {
+     score: 1500,
+    round: 8,
+     status: 'ready'
+ });
 
-// window.lobbyAPI.setLobbyState('playing');
+ window.lobbyAPI.setLobbyState('playing');

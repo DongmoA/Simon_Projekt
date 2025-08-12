@@ -21,9 +21,25 @@ public class GameModel {
         public final String username;
         public int score = 0;
         public PlayerStatus status = PlayerStatus.ACTIVE;
+        
+        // Nouveaux champs pour le système de lobby
+        public int playerId = -1;
+        public int avatarId = 1;
+        public String controllerId = "";
+        public int joinOrder = 0;
+        public int totalMoves = 0;
+        public String time = "00:00";
+        public int round = 0;
 
         public PlayerState(String username) {
             this.username = username;
+        }
+        
+        public PlayerState(String username, int playerId, int avatarId, String controllerId) {
+            this.username = username;
+            this.playerId = playerId;
+            this.avatarId = avatarId;
+            this.controllerId = controllerId;
         }
 
         public boolean isEliminated() {

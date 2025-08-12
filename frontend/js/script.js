@@ -1,5 +1,6 @@
 let controllers = [];
 let selectedController = '';
+let mqttClient = null; // Nouveau: client MQTT pour le frontend
 
 document.addEventListener('DOMContentLoaded', function() {
     initializeParticles();
@@ -9,6 +10,17 @@ document.addEventListener('DOMContentLoaded', function() {
     
     // Démarrer la surveillance des contrôleurs web
     startWebControllerPolling();
+    
+    // Nouveau: Initialiser la connexion MQTT pour les mises à jour en temps réel
+    initializeMQTTConnection();
+    
+    // Nouveau: Gestion de la fermeture de page
+    window.addEventListener('beforeunload', () => {
+        if (mqttClient && mqttClient.connected) {
+            console.log('🔄 Page closing, disconnecting MQTT');
+            mqttClient.end();
+        }
+    });
     
     setTimeout(() => {
         document.body.classList.add('loaded');
@@ -36,9 +48,125 @@ function initializeControllers() {
     updateControllerSelect();
 }
 
+// ==================== CONNEXION MQTT FRONTEND ====================
+
+function initializeMQTTConnection() {
+    // Vérifier si MQTT est disponible
+    if (typeof mqtt === 'undefined') {
+        console.warn('⚠️ MQTT library not available, using HTTP polling only');
+        return;
+    }
+    
+    try {
+        // Connexion au broker MQTT local
+        const brokerUrl = 'ws://localhost:9001'; // Port par défaut de Mosquitto WebSocket
+        
+        mqttClient = mqtt.connect(brokerUrl, {
+            clientId: 'frontend-' + Math.random().toString(36).substring(2, 8),
+            clean: true,
+            reconnectPeriod: 5000,
+            connectTimeout: 10000
+        });
+        
+        mqttClient.on('connect', () => {
+            console.log('✅ Frontend connected to MQTT broker');
+            
+            // S'abonner aux mises à jour des contrôleurs
+            mqttClient.subscribe('group-53/connection/status', (err) => {
+                if (err) {
+                    console.error('❌ Failed to subscribe to controller updates:', err);
+                } else {
+                    console.log('📡 Subscribed to controller updates');
+                }
+            });
+        });
+        
+        mqttClient.on('message', (topic, message) => {
+            if (topic === 'group-53/connection/status') {
+                handleControllerUpdate(message.toString());
+            }
+        });
+        
+        mqttClient.on('error', (error) => {
+            console.error('❌ Frontend MQTT Error:', error);
+        });
+        
+        mqttClient.on('close', () => {
+            console.log('⚠️ Frontend MQTT connection closed');
+        });
+        
+    } catch (error) {
+        console.error('❌ Failed to initialize MQTT connection:', error);
+    }
+}
+
+function handleControllerUpdate(message) {
+    try {
+        const data = JSON.parse(message);
+        
+        if (data.type === 'controller_list_update' && data.controllers) {
+            console.log('📡 Received controller list update:', data.controllers);
+            
+            // Mettre à jour la liste des contrôleurs web
+            const webControllers = data.controllers.map(id => ({
+                id: id,
+                name: `🌐 ${id}`,
+                connected: true,
+                type: 'web'
+            }));
+            
+            // Garder les contrôleurs physiques existants
+            const physicalControllers = controllers.filter(c => c.type === 'physical' || !c.type);
+            
+            // Combiner les deux types
+            const newControllers = [...physicalControllers, ...webControllers];
+            
+            // Détecter les changements
+            const oldWebControllers = controllers.filter(c => c.type === 'web');
+            const newWebControllers = webControllers;
+            
+            const addedControllers = newWebControllers.filter(newC => 
+                !oldWebControllers.some(oldC => oldC.id === newC.id)
+            );
+            
+            const removedControllers = oldWebControllers.filter(oldC => 
+                !newWebControllers.some(newC => newC.id === oldC.id)
+            );
+            
+            // Mettre à jour seulement si la liste a changé
+            if (JSON.stringify(newControllers) !== JSON.stringify(controllers)) {
+                controllers = newControllers;
+                updateControllerSelect();
+                updateControllerStatus();
+                
+                console.log(`🎮 Controllers updated via MQTT: ${controllers.length} total (${physicalControllers.length} physical, ${webControllers.length} web)`);
+                
+                // Afficher des notifications pour les changements
+                if (addedControllers.length > 0) {
+                    showMessage(`${addedControllers.length} web controller(s) connected!`, 'success');
+                }
+                
+                if (removedControllers.length > 0) {
+                    showMessage(`${removedControllers.length} web controller(s) disconnected`, 'info');
+                }
+            }
+        }
+    } catch (error) {
+        console.error('❌ Error parsing controller update:', error);
+    }
+}
+
 // ==================== DÉTECTION DES CONTRÔLEURS WEB ====================
 
 function startWebControllerPolling() {
+    // Vérifier si MQTT est disponible
+    if (typeof mqtt !== 'undefined' && mqttClient && mqttClient.connected) {
+        console.log('📡 Using MQTT for real-time controller updates');
+        // MQTT est disponible, pas besoin de polling HTTP
+        return;
+    }
+    
+    console.log('📡 MQTT not available, using HTTP polling');
     // Vérifier les contrôleurs web toutes les 2 secondes
     setInterval(fetchWebControllers, 2000);
     
@@ -55,13 +183,18 @@ async function fetchWebControllers() {
             
             if (data.success && data.controllers) {
                 updateWebControllers(data.controllers);
-                console.log(`📡 ${data.controllers.length} web controllers detected:`, data.controllers);
+                console.log(`📡 ${data.controllers.length} web controllers detected via HTTP:`, data.controllers);
+            } else {
+                console.warn('No controllers data in response');
+                updateWebControllers([]);
             }
         } else {
             console.warn('Failed to fetch web controllers:', response.status);
+            updateWebControllers([]);
         }
     } catch (error) {
         console.error('Error fetching web controllers:', error);
+        updateWebControllers([]);
     }
 }
 
@@ -80,6 +213,16 @@ function updateWebControllers(webControllerIds) {
     // Combiner les deux types
     const newControllers = [...physicalControllers, ...webControllers];
     
+    // Détecter les changements
+    const oldWebControllers = controllers.filter(c => c.type === 'web');
+    const addedControllers = webControllers.filter(newC => 
+        !oldWebControllers.some(oldC => oldC.id === newC.id)
+    );
+    
+    const removedControllers = oldWebControllers.filter(oldC => 
+        !webControllers.some(newC => newC.id === oldC.id)
+    );
+    
     // Mettre à jour seulement si la liste a changé
     if (JSON.stringify(newControllers) !== JSON.stringify(controllers)) {
         controllers = newControllers;
@@ -87,6 +230,15 @@ function updateWebControllers(webControllerIds) {
         updateControllerStatus();
         
         console.log(`🎮 Total controllers: ${controllers.length} (${physicalControllers.length} physical, ${webControllers.length} web)`);
+        
+        // Afficher des notifications pour les changements
+        if (addedControllers.length > 0) {
+            showMessage(`${addedControllers.length} web controller(s) connected!`, 'success');
+        }
+        
+        if (removedControllers.length > 0) {
+            showMessage(`${removedControllers.length} web controller(s) disconnected`, 'info');
+        }
     }
 }
 
@@ -208,6 +360,15 @@ function updateControllerStatus() {
             statusText.textContent = `${connectedCount} controller(s) available`;
             if (physicalCount > 0 && webCount > 0) {
                 statusText.textContent += ` (${physicalCount} physical, ${webCount} web)`;
+            } else if (physicalCount > 0) {
+                statusText.textContent += ` (${physicalCount} physical)`;
+            } else if (webCount > 0) {
+                statusText.textContent += ` (${webCount} web)`;
+            }
+            
+            // Ajouter une indication si MQTT est actif
+            if (mqttClient && mqttClient.connected) {
+                statusText.textContent += ' • Real-time updates';
             }
         } else {
             statusText.textContent = 'No controllers detected';
@@ -262,24 +423,102 @@ function setupEventListeners() {
         }
     });
 
-    document.getElementById('loginForm').addEventListener('submit', function(e) {
+    document.getElementById('loginForm').addEventListener('submit', async function(e) {
         e.preventDefault();
         
         const button = document.getElementById('loginButton');
         button.classList.add('loading');
         
-        setTimeout(() => {
+        const username = document.getElementById('username').value;
+        const password = document.getElementById('password').value;
+        const controllerId = selectedController;
+        
+        if (!username || !password) {
             button.classList.remove('loading');
+            showError('Please fill in all fields');
+            return;
+        }
+        
+        if (!controllerId) {
+            button.classList.remove('loading');
+            showError('Please select a controller');
+            return;
+        }
+        
+        try {
+            console.log('🔐 Starting login process...');
+            console.log('📝 Username:', username);
+            console.log('🎮 Controller ID:', controllerId);
             
-            const username = document.getElementById('username').value;
-            const password = document.getElementById('password').value;
+            // Authentifier l'utilisateur
+            const loginResponse = await fetch('/api/login', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ username, password })
+            });
             
-            if (username && password) {
-                showMessage('Login successful! Welcome to Simon Arcade!', 'success');
+            console.log('📡 Login response status:', loginResponse.status);
+            const loginData = await loginResponse.json();
+            console.log('📡 Login response data:', loginData);
+            
+            if (loginData.success) {
+                console.log('✅ Login successful, joining lobby...');
+                
+                // Stocker les données utilisateur dans le localStorage
+                const userData = {
+                    playerId: loginData.playerId,
+                    username: username,
+                    avatarId: loginData.avatarId || 1
+                };
+                localStorage.setItem('currentUser', JSON.stringify(userData));
+                console.log('💾 User data stored in localStorage:', userData);
+                
+                // Login réussi, ajouter le joueur au lobby
+                const joinResponse = await fetch('/api/session/join', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        playerId: loginData.playerId,
+                        username: username,
+                        controllerId: controllerId
+                    })
+                });
+                
+                console.log('📡 Join response status:', joinResponse.status);
+                const joinData = await joinResponse.json();
+                console.log('📡 Join response data:', joinData);
+                
+                if (joinData.success) {
+                    console.log('✅ Successfully joined lobby, opening lobby window...');
+                    showMessage('Login successful! Added to lobby!', 'success');
+                    
+                    // Réinitialiser le formulaire
+                    document.getElementById('username').value = '';
+                    document.getElementById('password').value = '';
+                    selectedController = '';
+                    document.getElementById('controllerSelect').value = '';
+                    
+                    // Ouvrir le lobby dans une nouvelle fenêtre si pas déjà ouvert
+                    openLobbyWindow();
+                    
+                } else {
+                    console.error('❌ Failed to join lobby:', joinData.error);
+                    showError(joinData.error || 'Failed to join lobby');
+                }
             } else {
-                showError('Please fill in all fields');
+                console.error('❌ Login failed:', loginData.error);
+                showError(loginData.error || 'Login failed');
             }
-        }, 2000);
+        } catch (error) {
+            console.error('❌ Login error:', error);
+            showError('Login failed. Please try again.');
+        } finally {
+            button.classList.remove('loading');
+        }
     });
 
     document.querySelectorAll('.simon-quarter').forEach(quarter => {
@@ -301,7 +540,13 @@ function showControllerSearching() {
     statusText.textContent = 'Searching for controllers...';
     
     // Forcer une recherche immédiate
-    fetchWebControllers();
+    if (mqttClient && mqttClient.connected) {
+        console.log('🔍 Searching via MQTT...');
+        // MQTT est actif, les mises à jour arrivent automatiquement
+    } else {
+        console.log('🔍 Searching via HTTP...');
+        fetchWebControllers();
+    }
     
     setTimeout(() => {
         updateControllerStatus();
@@ -348,6 +593,83 @@ function showMessage(message, type = 'info') {
             }
         }, 300);
     }, 3000);
+}
+
+// Nouveau: Fonction pour ouvrir le lobby dans une nouvelle fenêtre
+let lobbyWindow = null;
+
+function openLobbyWindow() {
+    console.log('🎮 Attempting to open lobby window...');
+    
+    // Vérifier si le lobby est déjà ouvert
+    if (lobbyWindow && !lobbyWindow.closed) {
+        console.log('🎮 Lobby window already open, focusing...');
+        // Le lobby est déjà ouvert, le mettre au premier plan
+        lobbyWindow.focus();
+        return;
+    }
+    
+    // Ouvrir le lobby dans une nouvelle fenêtre
+    lobbyWindow = window.open('/lobby/lobby.html', 'simon_lobby', 
+        'width=1200,height=800,scrollbars=yes,resizable=yes,menubar=no,toolbar=no');
+    
+    if (lobbyWindow) {
+        console.log('✅ Lobby window opened successfully');
+        
+        // Vérifier périodiquement si la fenêtre est fermée
+        const checkLobbyWindow = setInterval(() => {
+            if (lobbyWindow.closed) {
+                clearInterval(checkLobbyWindow);
+                lobbyWindow = null;
+                console.log('🎮 Lobby window closed');
+            }
+        }, 1000);
+        
+    } else {
+        console.error('❌ Failed to open lobby window - popup blocked');
+        showError('Failed to open lobby window. Please allow popups or click the link below.');
+        
+        // Alternative : créer un lien pour ouvrir le lobby
+        const lobbyLink = document.createElement('div');
+        lobbyLink.innerHTML = `
+            <div style="
+                position: fixed;
+                top: 50%;
+                left: 50%;
+                transform: translate(-50%, -50%);
+                background: white;
+                padding: 20px;
+                border-radius: 8px;
+                box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+                z-index: 10000;
+                text-align: center;
+                border: 2px solid #007bff;
+            ">
+                <h3>🎮 Lobby Ready!</h3>
+                <p>Click the link below to open the lobby:</p>
+                <a href="/lobby/lobby.html" target="_blank" style="
+                    display: inline-block;
+                    background: #007bff;
+                    color: white;
+                    padding: 10px 20px;
+                    text-decoration: none;
+                    border-radius: 4px;
+                    margin: 10px;
+                ">Open Lobby</a>
+                <br>
+                <button onclick="this.parentElement.remove()" style="
+                    background: #6c757d;
+                    color: white;
+                    border: none;
+                    padding: 5px 10px;
+                    border-radius: 4px;
+                    cursor: pointer;
+                    margin-top: 10px;
+                ">Close</button>
+            </div>
+        `;
+        document.body.appendChild(lobbyLink);
+    }
 }
 
 const style = document.createElement('style');

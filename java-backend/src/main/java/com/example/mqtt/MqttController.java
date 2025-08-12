@@ -116,9 +116,26 @@ public class MqttController {
         if (controllerId != null) {
             try {
                 JsonObject message = new JsonObject(payload);
+                
+                // Vérifier si c'est un heartbeat
+                if (message.containsKey("heartbeat")) {
+                    logger.debug("💓 Routing heartbeat message: {}", controllerId);
+                    mqttService.handleControllerHeartbeat(controllerId);
+                    return;
+                }
+                
+                // Sinon, c'est un message register normal
                 boolean register = message.getBoolean("register", false);
                 
-                logger.info("🎮 Routing register message: {} = {}", controllerId, register);
+                // Vérifier si c'est une déconnexion explicite
+                boolean isExplicitDisconnect = message.getBoolean("disconnect", false);
+                
+                if (isExplicitDisconnect) {
+                    logger.info("🔌 Explicit disconnect from: {}", controllerId);
+                }
+                
+                logger.info("🎮 Routing register message: {} = {} (explicit: {})", 
+                    controllerId, register, isExplicitDisconnect);
                 mqttService.handleControllerRegister(controllerId, register);
                 
             } catch (Exception e) {
