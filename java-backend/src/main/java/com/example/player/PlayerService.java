@@ -160,6 +160,25 @@ public class PlayerService {
             });
     }
 
+    /**
+     * ✅ NOUVEAU : Update controller username
+     */
+    public Future<Boolean> updateControllerUsername(String controllerId, String newUsername) {
+        logger.info("Updating username for controller {} to: {}", controllerId, newUsername);
+        
+        return DatabaseClient.updateControllerUsername(controllerId, newUsername)
+            .onSuccess(result -> {
+                if (result) {
+                    logger.info("Controller username updated successfully for controller: {}", controllerId);
+                } else {
+                    logger.warn("Controller username update failed for controller {} - controller not found or username taken", controllerId);
+                }
+            })
+            .onFailure(error -> {
+                logger.error("Error updating controller username for controller {}: {}", controllerId, error.getMessage());
+            });
+    }
+
     // ==================== AVATAR MANAGEMENT ====================
 
     /**

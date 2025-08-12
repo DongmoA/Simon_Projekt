@@ -307,6 +307,74 @@ public class PlayerController {
     }
 
     /**
+     * ✅ NOUVEAU : Handle update controller username - validate input and delegate to service
+     */
+    public void handleUpdateControllerUsername(RoutingContext ctx) {
+        logger.info("Update controller username request received");
+
+        JsonObject body = ctx.body().asJsonObject();
+        
+        // HTTP request validation
+        if (body == null || !body.containsKey("controllerId") || !body.containsKey("newUsername")) {
+            sendErrorResponse(ctx, 400, "Missing controllerId or newUsername");
+            return;
+        }
+
+        try {
+            String controllerId = body.getString("controllerId");
+            String newUsername = body.getString("newUsername");
+
+            // Input validation
+            if (controllerId == null || controllerId.trim().isEmpty()) {
+                sendErrorResponse(ctx, 400, "Invalid controller ID");
+                return;
+            }
+
+            if (newUsername == null || newUsername.trim().isEmpty()) {
+                sendErrorResponse(ctx, 400, "New username cannot be empty");
+                return;
+            }
+
+            if (newUsername.trim().length() < 3) {
+                sendErrorResponse(ctx, 400, "Username must be at least 3 characters");
+                return;
+            }
+
+            if (newUsername.trim().length() > 15) {
+                sendErrorResponse(ctx, 400, "Username cannot exceed 15 characters");
+                return;
+            }
+
+            // Delegate to service
+            playerService.updateControllerUsername(controllerId, newUsername.trim())
+                .onSuccess(result -> {
+                    if (result) {
+                        sendSuccessResponse(ctx, 200, "Controller username updated successfully", 
+                            new JsonObject()
+                                .put("controllerId", controllerId)
+                                .put("newUsername", newUsername.trim()));
+                        
+                        // Publish event
+                        eventBus.publish("controller.events", new JsonObject()
+                            .put("type", "CONTROLLER_USERNAME_UPDATED")
+                            .put("controllerId", controllerId)
+                            .put("newUsername", newUsername.trim())
+                            .put("timestamp", System.currentTimeMillis()));
+                    } else {
+                        sendErrorResponse(ctx, 404, "Controller not found or username already exists");
+                    }
+                })
+                .onFailure(error -> {
+                    logger.error("Update controller username failed for controller {}: {}", controllerId, error.getMessage());
+                    sendErrorResponse(ctx, 500, "Failed to update controller username");
+                });
+
+        } catch (ClassCastException | NullPointerException e) {
+            sendErrorResponse(ctx, 400, "Invalid request data format");
+        }
+    }
+
+    /**
      * Handle get avatar - validate ID and delegate to service
      */
     public void handleGetAvatar(RoutingContext ctx) {

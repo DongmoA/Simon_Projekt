@@ -359,6 +359,13 @@ body::before {
     flex-shrink: 0;
     position: relative;
     overflow: hidden;
+    transition: all 0.3s ease;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+.player-avatar:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
 }
 
 .player-avatar.avatar-gaming {
@@ -407,6 +414,84 @@ body::before {
     background: linear-gradient(135deg, var(--accent-cyan), #0099cc);
     border-color: var(--accent-cyan);
     box-shadow: 0 0 10px rgba(0, 255, 255, 0.3);
+}
+
+/* ✅ NOUVEAU : Styles pour les avatars numérotés (1-9) */
+.player-avatar.avatar-1 {
+    background: linear-gradient(135deg, #FF6B6B, #FF8E8E);
+    border-color: #FF6B6B;
+    box-shadow: 0 0 10px rgba(255, 107, 107, 0.3);
+}
+
+.player-avatar.avatar-2 {
+    background: linear-gradient(135deg, #4ECDC4, #44A08D);
+    border-color: #4ECDC4;
+    box-shadow: 0 0 10px rgba(78, 205, 196, 0.3);
+}
+
+.player-avatar.avatar-3 {
+    background: linear-gradient(135deg, #45B7D1, #96C93D);
+    border-color: #45B7D1;
+    box-shadow: 0 0 10px rgba(69, 183, 209, 0.3);
+}
+
+.player-avatar.avatar-4 {
+    background: linear-gradient(135deg, #F39C12, #E67E22);
+    border-color: #F39C12;
+    box-shadow: 0 0 10px rgba(243, 156, 18, 0.3);
+}
+
+.player-avatar.avatar-5 {
+    background: linear-gradient(135deg, #9B59B6, #8E44AD);
+    border-color: #9B59B6;
+    box-shadow: 0 0 10px rgba(155, 89, 182, 0.3);
+}
+
+.player-avatar.avatar-6 {
+    background: linear-gradient(135deg, #E74C3C, #C0392B);
+    border-color: #E74C3C;
+    box-shadow: 0 0 10px rgba(231, 76, 60, 0.3);
+}
+
+.player-avatar.avatar-7 {
+    background: linear-gradient(135deg, #1ABC9C, #16A085);
+    border-color: #1ABC9C;
+    box-shadow: 0 0 10px rgba(26, 188, 156, 0.3);
+}
+
+.player-avatar.avatar-8 {
+    background: linear-gradient(135deg, #34495E, #2C3E50);
+    border-color: #34495E;
+    box-shadow: 0 0 10px rgba(52, 73, 94, 0.3);
+}
+
+.player-avatar.avatar-9 {
+    background: linear-gradient(135deg, #E67E22, #D35400);
+    border-color: #E67E22;
+    box-shadow: 0 0 10px rgba(230, 126, 34, 0.3);
+}
+
+/* ✅ NOUVEAU : Styles pour les images d'avatar à l'intérieur des cercles */
+.player-avatar .avatar-image {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 50%;
+    transition: all 0.3s ease;
+}
+
+.player-avatar:hover .avatar-image {
+    transform: scale(1.1);
+    filter: brightness(1.2);
+}
+
+/* ✅ NOUVEAU : Fallback si l'image ne se charge pas */
+.player-avatar .avatar-image[src*="error"] {
+    display: none;
+}
+
+.player-avatar .avatar-image:not([src]) {
+    display: none;
 }
 
 .player-name {

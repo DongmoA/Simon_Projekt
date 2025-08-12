@@ -2,17 +2,46 @@ let players = [];
 let lobbyState = 'waiting'; // 'waiting' or 'playing'
 let currentEditingPlayer = null;
 let mqttClient = null; // Nouveau: client MQTT pour le lobby
+let pollingInterval = null; // ✅ NOUVEAU : Référence au polling pour pouvoir l'arrêter
 
-// Avatar configurations
+// ✅ NOUVEAU : Configuration backend pour l'édition du nom
+const CONFIG = {
+    BACKEND_URL: '', // Sera rempli automatiquement
+    API_ENDPOINTS: {
+        updateUsername: '/api/player/username',
+        getPlayer: '/api/player/',
+        updatePlayer: '/api/player/update'
+    },
+    STORAGE_KEYS: {
+        USER: 'simon_user'
+    }
+};
+
+// ✅ SIMPLIFIÉ : Messages d'erreur basiques
+const ERROR_MESSAGES = {
+    EMPTY_FIELDS: 'Bitte füllen Sie alle Felder aus',
+    NAME_TOO_SHORT: 'Der Name muss mindestens 3 Zeichen lang sein',
+    NAME_TOO_LONG: 'Der Name darf maximal 15 Zeichen lang sein',
+    NETWORK_ERROR: 'Netzwerkfehler. Bitte versuchen Sie es später erneut'
+};
+
+// ✅ NOUVEAU : Messages de succès en allemand
+const SUCCESS_MESSAGES = {
+    USERNAME_UPDATED: 'Benutzername erfolgreich aktualisiert!',
+    PLAYER_UPDATED: 'Spieler erfolgreich aktualisiert!'
+};
+
+// ✅ CORRIGÉ : Avatar configurations avec les vrais avatars via l'API backend (comme dans home.js)
 const avatarOptions = [
-    { id: 'gaming', emoji: '🎮', class: 'avatar-gaming' },
-    { id: 'robot', emoji: '🤖', class: 'avatar-robot' },
-    { id: 'wizard', emoji: '🧙', class: 'avatar-wizard' },
-    { id: 'ninja', emoji: '🥷', class: 'avatar-ninja' },
-    { id: 'alien', emoji: '👽', class: 'avatar-alien' },
-    { id: 'pirate', emoji: '🏴‍☠️', class: 'avatar-pirate' },
-    { id: 'vampire', emoji: '🧛', class: 'avatar-vampire' },
-    { id: 'cyberpunk', emoji: '🦾', class: 'avatar-cyberpunk' }
+    { id: 1, name: 'Avatar 1', url: '/api/avatars/1', class: 'avatar-1' },
+    { id: 2, name: 'Avatar 2', url: '/api/avatars/2', class: 'avatar-2' },
+    { id: 3, name: 'Avatar 3', url: '/api/avatars/3', class: 'avatar-3' },
+    { id: 4, name: 'Avatar 4', url: '/api/avatars/4', class: 'avatar-4' },
+    { id: 5, name: 'Avatar 5', url: '/api/avatars/5', class: 'avatar-5' },
+    { id: 6, name: 'Avatar 6', url: '/api/avatars/6', class: 'avatar-6' },
+    { id: 7, name: 'Avatar 7', url: '/api/avatars/7', class: 'avatar-7' },
+    { id: 8, name: 'Avatar 8', url: '/api/avatars/8', class: 'avatar-8' },
+    { id: 9, name: 'Avatar 9', url: '/api/avatars/9', class: 'avatar-9' }
 ];
 
 let highScores = [
@@ -32,16 +61,21 @@ document.addEventListener('DOMContentLoaded', function() {
     initializeLobby();
     initializeParticles();
     initializeMQTTConnection(); // Nouveau: initialiser MQTT
-    loadPlayersFromServer(); // Nouveau: charger les joueurs depuis le serveur
     
-    // Démarrer le polling périodique
-    startPeriodicPolling();
-    
-    // Attendre un peu avant de configurer les événements pour s'assurer que toutes les fonctions sont définies
-    setTimeout(() => {
-        setupEventListeners();
-        document.body.classList.add('loaded');
-    }, 100);
+    // ✅ NOUVEAU : Charger les avatars depuis l'API backend (comme dans home.js)
+    loadAvailableAvatars().then(() => {
+        loadPlayersFromServer(); // Nouveau: charger les joueurs depuis le serveur
+        
+        // Démarrer le polling périodique
+        startPeriodicPolling();
+        
+        // Attendre un peu avant de configurer les événements pour s'assurer que toutes les fonctions sont définies
+        setTimeout(() => {
+            setupEventListeners();
+            setupNameValidation(); // ✅ NOUVEAU : Initialiser la validation du nom
+            document.body.classList.add('loaded');
+        }, 100);
+    });
 });
 
 function initializeLobby() {
@@ -52,6 +86,66 @@ function initializeLobby() {
     
     updatePlayersDisplay();
     updateLobbyStatus();
+}
+
+// ✅ NOUVEAU : Fonctions utilitaires pour la gestion des utilisateurs
+function getCurrentUser() {
+    const userData = localStorage.getItem(CONFIG.STORAGE_KEYS.USER);
+    return userData ? JSON.parse(userData) : null;
+}
+
+function isUserLoggedIn() {
+    const user = getCurrentUser();
+    return user && user.token;
+}
+
+function getBackendUrl() {
+    // Détecter automatiquement l'URL du backend
+    if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+        return 'http://localhost:8080';
+    } else {
+        // En production, utiliser la même origine
+        return window.location.origin;
+    }
+}
+
+// ✅ NOUVEAU : Fonction pour afficher des messages avec style
+function showMessage(message, type = 'info') {
+    const messageDiv = document.createElement('div');
+    
+    let bgColor = 'linear-gradient(135deg, #00ffff, #0099cc)';
+    if (type === 'success') bgColor = 'linear-gradient(135deg, #33ff33, #00cc00)';
+    if (type === 'error') bgColor = 'linear-gradient(135deg, #ff3333, #cc0000)';
+    if (type === 'warning') bgColor = 'linear-gradient(135deg, #ffaa00, #ff8800)';
+    
+    messageDiv.style.cssText = `
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        background: ${bgColor};
+        color: white;
+        padding: 15px 20px;
+        border-radius: 8px;
+        font-family: var(--font-tech);
+        font-size: 12px;
+        z-index: 1000;
+        animation: slideIn 0.3s ease-out;
+        box-shadow: 0 0 20px rgba(0, 255, 255, 0.5);
+        max-width: 300px;
+        word-wrap: break-word;
+    `;
+    messageDiv.textContent = message;
+    
+    document.body.appendChild(messageDiv);
+    
+    setTimeout(() => {
+        messageDiv.style.animation = 'slideOut 0.3s ease-out forwards';
+        setTimeout(() => {
+            if (document.body.contains(messageDiv)) {
+                document.body.removeChild(messageDiv);
+            }
+        }, 300);
+    }, 3000);
 }
 
 function initializeParticles() {
@@ -151,15 +245,21 @@ function handlePlayerUpdate(message) {
             
             // Mettre à jour la liste des joueurs
             players = data.players.map(player => {
-                const avatarIndex = (player.avatarId - 1) % avatarOptions.length;
-                const avatar = avatarOptions[avatarIndex];
+                // ✅ CORRIGÉ : Trouver l'avatar par avatarId (pas par index)
+                const avatar = avatarOptions.find(av => av.id === player.avatarId) || avatarOptions[0];
                 
                 const mappedPlayer = {
                     ...player,
                     avatar: avatar
                 };
                 
-                console.log(`📡 MQTT mapped player: ${mappedPlayer.username}, status: "${mappedPlayer.status}"`);
+                // ✅ SÉCURISÉ : Vérifier que l'avatar est bien assigné
+                if (!mappedPlayer.avatar || !mappedPlayer.avatar.name) {
+                    console.warn(`⚠️ Avatar invalide pour le joueur ${mappedPlayer.username}, utilisation de l'avatar par défaut`);
+                    mappedPlayer.avatar = avatarOptions[0];
+                }
+                
+                console.log(`📡 MQTT mapped player: ${mappedPlayer.username}, status: "${mappedPlayer.status}", avatar: ${mappedPlayer.avatar.name}`);
                 
                 return mappedPlayer;
             });
@@ -196,6 +296,12 @@ function handleLobbyStatusUpdate(message) {
 // ==================== CHARGEMENT DES JOUEURS ====================
 
 async function loadPlayersFromServer() {
+    // ✅ NOUVEAU : Ne pas recharger si on est en mode édition
+    if (currentEditingPlayer) {
+        console.log('📡 Skipping server reload - player being edited');
+        return;
+    }
+    
     try {
         const response = await fetch('/api/session/info');
         
@@ -208,9 +314,8 @@ async function loadPlayersFromServer() {
                 console.log('📡 Processing players from server:', data.session.players);
                 
                 players = data.session.players.map(player => {
-                    // Mapper l'avatarId numérique vers un avatar
-                    const avatarIndex = (player.avatarId - 1) % avatarOptions.length;
-                    const avatar = avatarOptions[avatarIndex];
+                    // ✅ CORRIGÉ : Mapper l'avatarId numérique vers un avatar
+                    const avatar = avatarOptions.find(av => av.id === player.avatarId) || avatarOptions[0];
                     
                     const mappedPlayer = {
                         ...player,
@@ -218,7 +323,21 @@ async function loadPlayersFromServer() {
                         avatar: avatar
                     };
                     
-                    console.log(`📡 Mapped player: ${mappedPlayer.name}, status: "${mappedPlayer.status}", controllerId: "${mappedPlayer.controllerId}"`);
+                    // ✅ SÉCURISÉ : Vérifier que l'avatar est bien assigné
+                    if (!mappedPlayer.avatar || !mappedPlayer.avatar.name) {
+                        console.warn(`⚠️ Avatar invalide pour le joueur ${mappedPlayer.username}, utilisation de l'avatar par défaut`);
+                        mappedPlayer.avatar = avatarOptions[0];
+                    }
+                    
+                    // ✅ DEBUG DÉTAILLÉ : Afficher toutes les propriétés
+                    console.log(`📡 Mapped player:`, {
+                        originalUsername: player.username,
+                        mappedName: mappedPlayer.name,
+                        status: mappedPlayer.status,
+                        controllerId: mappedPlayer.controllerId,
+                        playerId: mappedPlayer.playerId,
+                        avatar: mappedPlayer.avatar.name
+                    });
                     
                     return mappedPlayer;
                 });
@@ -242,11 +361,28 @@ async function loadPlayersFromServer() {
 
 function startPeriodicPolling() {
     // Polling toutes les 2 secondes pour récupérer les mises à jour du lobby
-    setInterval(() => {
+    pollingInterval = setInterval(() => {
         loadPlayersFromServer();
     }, 2000);
     
     console.log('📡 Started periodic polling for lobby updates');
+}
+
+// ✅ NOUVEAU : Arrêter le polling pendant l'édition
+function stopPeriodicPolling() {
+    if (pollingInterval) {
+        clearInterval(pollingInterval);
+        pollingInterval = null;
+        console.log('📡 Stopped periodic polling (editing mode)');
+    }
+}
+
+// ✅ NOUVEAU : Redémarrer le polling après l'édition
+function restartPeriodicPolling() {
+    if (!pollingInterval) {
+        startPeriodicPolling();
+        console.log('📡 Restarted periodic polling');
+    }
 }
 
 function showNotification(message, type = 'info') {
@@ -348,8 +484,18 @@ function updatePlayersDisplay() {
     const playerCount = document.getElementById('playerCount');
     const table = document.querySelector('.table-container');
     
+    // ✅ SÉCURISÉ : S'assurer que tous les joueurs ont un avatar valide avant l'affichage
+    players = players.map(player => ensurePlayerAvatar(player));
+    
     // Update player count
     playerCount.textContent = players.length;
+    
+    // ✅ DEBUG : Afficher l'état des joueurs avant l'affichage
+    console.log('🎯 updatePlayersDisplay - État des joueurs:', players.map(p => ({
+        name: p.name,
+        username: p.username,
+        controllerId: p.controllerId
+    })));
     
     if (players.length === 0) {
         table.style.display = 'none';
@@ -406,11 +552,28 @@ function createPlayerRow(player) {
     // Utiliser le bon nom de propriété (name ou username)
     const playerName = player.name || player.username || 'Unknown Player';
     
+    // ✅ SÉCURISÉ : Vérifier et assigner un avatar par défaut si nécessaire
+    let playerAvatar = player.avatar;
+    if (!playerAvatar || !playerAvatar.class || !playerAvatar.url) {
+        console.warn(`⚠️ Avatar manquant pour le joueur ${playerName}, utilisation de l'avatar par défaut`);
+        playerAvatar = avatarOptions[0]; // Avatar par défaut
+    }
+    
+    // ✅ DEBUG : Afficher ce qui est utilisé pour l'affichage
+    console.log('🎨 createPlayerRow - Données du joueur:', {
+        playerName: playerName,
+        playerNameSource: player.name ? 'name' : 'username',
+        originalName: player.name,
+        originalUsername: player.username,
+        controllerId: player.controllerId,
+        avatar: playerAvatar ? playerAvatar.name : 'DEFAULT'
+    });
+    
     row.innerHTML = `
         <td>
             <div class="player-profile">
-                <div class="player-avatar ${player.avatar.class}">
-                    ${player.avatar.emoji}
+                <div class="player-avatar ${playerAvatar.class}">
+                    <img src="${playerAvatar.url}" alt="${playerAvatar.name}" class="avatar-image" onerror="this.src='${avatarOptions[0].url}'; this.alt='Avatar par défaut';">
                 </div>
                 <span class="player-name">${playerName}</span>
             </div>
@@ -498,6 +661,12 @@ function editPlayer(controllerId) {
         return;
     }
     
+    // ✅ SIMPLIFIÉ : Pas de vérification de permissions, édition directe
+    console.log('✏️ Édition du joueur:', player.name, 'via contrôleur:', player.controllerId);
+    
+    // ✅ NOUVEAU : Arrêter le polling pendant l'édition
+    stopPeriodicPolling();
+    
     currentEditingPlayer = player;
     showEditPlayerPopup(player);
 }
@@ -507,15 +676,30 @@ function showEditPlayerPopup(player) {
     const nameInput = document.getElementById('editPlayerName');
     const avatarSelection = document.getElementById('avatarSelection');
     
+    // ✅ SIMPLIFIÉ : Affichage basique du joueur en cours d'édition
+    const playerInfo = popup.querySelector('.player-info');
+    if (playerInfo) {
+        playerInfo.innerHTML = `
+            <div class="current-player-display">
+                <div class="current-avatar ${player.avatar.class}">
+                    <img src="${player.avatar.url}" alt="${player.avatar.name}" class="avatar-image">
+                </div>
+                <div class="current-details">
+                    <div class="current-name">${player.name}</div>
+                </div>
+            </div>
+        `;
+    }
+    
     // Set current name
     nameInput.value = player.name;
     
-    // Generate avatar options
+    // ✅ CORRIGÉ : Generate avatar options avec les vrais avatars
     avatarSelection.innerHTML = '';
     avatarOptions.forEach(avatar => {
         const avatarDiv = document.createElement('div');
         avatarDiv.className = `avatar-option ${avatar.class}`;
-        avatarDiv.innerHTML = avatar.emoji;
+        avatarDiv.innerHTML = `<img src="${avatar.url}" alt="${avatar.name}" class="avatar-image">`;
         avatarDiv.dataset.avatarId = avatar.id;
         
         // Mark current avatar as selected
@@ -540,6 +724,29 @@ function showEditPlayerPopup(player) {
     
     // Prevent body scroll when popup is open
     document.body.style.overflow = 'hidden';
+    
+    // ✅ NOUVEAU : Log pour debug
+    console.log('✏️ Popup d\'édition ouvert pour:', player.name, 'avec avatar:', player.avatar.id);
+}
+
+// ✅ SIMPLIFIÉ : Validation basique du nom du joueur (comme dans home.js)
+function setupNameValidation() {
+    const nameInput = document.getElementById('editPlayerName');
+    if (!nameInput) return;
+    
+    nameInput.addEventListener('input', function() {
+        const name = this.value.trim();
+        const saveBtn = document.getElementById('saveEditBtn');
+        
+        if (!saveBtn) return;
+        
+        // ✅ SIMPLIFIÉ : Validation basique comme dans home.js
+        if (name.length >= 3 && name.length <= 15) {
+            saveBtn.disabled = false;
+        } else {
+            saveBtn.disabled = true;
+        }
+    });
 }
 
 function hideEditPlayerPopup() {
@@ -547,11 +754,14 @@ function hideEditPlayerPopup() {
     popup.style.display = 'none';
     currentEditingPlayer = null;
     
+    // ✅ NOUVEAU : Redémarrer le polling après l'édition
+    restartPeriodicPolling();
+    
     // Restore body scroll
     document.body.style.overflow = 'auto';
 }
 
-function savePlayerChanges() {
+async function savePlayerChanges() {
     if (!currentEditingPlayer) {
         showMessage('No player being edited!', 'error');
         return;
@@ -562,30 +772,27 @@ function savePlayerChanges() {
     
     const newName = nameInput.value.trim();
     
-    // Validation
+    // ✅ NOUVEAU : Validation améliorée avec messages en allemand
     if (!newName) {
-        showMessage('Player name cannot be empty!', 'error');
+        showMessage(ERROR_MESSAGES.EMPTY_FIELDS, 'error');
         nameInput.focus();
         return;
     }
     
-    if (newName.length > 20) {
-        showMessage('Player name too long! (max 20 characters)', 'error');
+    if (newName.length < 3) {
+        showMessage(ERROR_MESSAGES.NAME_TOO_SHORT, 'error');
         nameInput.focus();
         return;
     }
     
-    // Check if name is already taken by another player
-    const nameExists = players.some(p => 
-        p.controllerId !== currentEditingPlayer.controllerId && 
-        p.name.toLowerCase() === newName.toLowerCase()
-    );
-    
-    if (nameExists) {
-        showMessage('Player name already taken!', 'error');
+    if (newName.length > 15) {
+        showMessage(ERROR_MESSAGES.NAME_TOO_LONG, 'error');
         nameInput.focus();
         return;
     }
+    
+    // ✅ SUPPRIMÉ : Vérification du nom déjà pris (comme dans home.js)
+    // Permettre les noms dupliqués pour simplifier
     
     if (!selectedAvatar) {
         showMessage('Please select an avatar!', 'error');
@@ -596,23 +803,103 @@ function savePlayerChanges() {
     const selectedAvatarId = selectedAvatar.dataset.avatarId;
     const newAvatar = avatarOptions.find(avatar => avatar.id === selectedAvatarId);
     
-    // Update player data
+    // ✅ NOUVEAU : Tentative de mise à jour via l'API backend
+    try {
+        console.log('🎯 Début sauvegarde nom joueur:', newName);
+        console.log('👤 Joueur en cours d\'édition:', currentEditingPlayer);
+        
+        // ✅ SIMPLIFIÉ : Mise à jour directe sans vérifications complexes
+        console.log('🎮 Mise à jour du joueur:', currentEditingPlayer.controllerId);
+        
+        // ✅ CORRIGÉ : Utiliser la même approche que home.js avec playerId
+        const backendUrl = getBackendUrl();
+        console.log('📡 Envoi de la requête PUT...');
+        console.log('🔗 URL:', `${backendUrl}${CONFIG.API_ENDPOINTS.updateUsername}`);
+        
+        // ✅ DEBUG : Afficher la structure complète du joueur
+        console.log('🔍 Structure complète du joueur:', currentEditingPlayer);
+        
+        // ✅ CORRIGÉ : Utiliser playerId ou PID selon ce qui est disponible
+        const playerId = currentEditingPlayer.playerId || currentEditingPlayer.PID || currentEditingPlayer.id;
+        if (!playerId) {
+            throw new Error('Aucun playerId trouvé pour ce joueur');
+        }
+        
+        console.log('📦 Données:', {
+            playerId: playerId,
+            newUsername: newName
+        });
+        
+        // Appel API PUT /api/player/username (même route que home.js)
+        const response = await fetch(`${backendUrl}${CONFIG.API_ENDPOINTS.updateUsername}`, {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                playerId: playerId,
+                newUsername: newName
+            })
+        });
+        
+        console.log('📡 Réponse status:', response.status);
+        console.log('📡 Réponse OK:', response.ok);
+        
+        if (!response.ok) {
+            throw new Error(`Erreur ${response.status}: ${response.statusText}`);
+        }
+        
+        const result = await response.json();
+        console.log('📨 Réponse reçue:', result);
+        
+        // Vérifier si la mise à jour a réussi
+        if (result.message && result.message.includes("successfully") || result.newUsername) {
+            console.log('✅ Mise à jour réussie via API');
+            updatePlayerLocally(newName, newAvatar);
+            showMessage(SUCCESS_MESSAGES.USERNAME_UPDATED, 'success');
+            
+            // ✅ NOUVEAU : Envoyer la mise à jour au contrôleur via MQTT
+            sendPlayerUpdateToController(currentEditingPlayer.controllerId, {
+                name: newName,
+                avatar: newAvatar
+            });
+            
+        } else {
+            console.log('❌ Mise à jour échouée:', result);
+            showMessage('Name bereits vergeben oder Spieler nicht gefunden!', 'error');
+        }
+        
+    } catch (error) {
+        console.error('❌ Erreur lors de la sauvegarde du nom:', error);
+        
+        // Fallback : mise à jour locale en cas d'erreur
+        console.log('🔄 Fallback: mise à jour locale en cas d\'erreur');
+        updatePlayerLocally(newName, newAvatar);
+        showMessage(ERROR_MESSAGES.NETWORK_ERROR, 'error');
+    } finally {
+        // ✅ NOUVEAU : Toujours redémarrer le polling, même en cas d'erreur
+        restartPeriodicPolling();
+    }
+}
+
+// ✅ NOUVEAU : Fonction pour mettre à jour le joueur localement
+function updatePlayerLocally(newName, newAvatar) {
+    // Mettre à jour les données du joueur
     const playerIndex = players.findIndex(p => p.controllerId === currentEditingPlayer.controllerId);
     if (playerIndex !== -1) {
         players[playerIndex].name = newName;
         players[playerIndex].avatar = newAvatar;
         
+        // Mettre à jour l'affichage
         updatePlayersDisplay();
+        
+        // ✅ NOUVEAU : Redémarrer le polling après la mise à jour
+        restartPeriodicPolling();
+        
+        // Fermer le popup
         hideEditPlayerPopup();
         
-        showMessage(`Player "${newName}" updated successfully!`, 'success');
-        console.log('Player updated:', currentEditingPlayer.controllerId, {
-            name: newName,
-            avatar: newAvatar
-        });
-        
-        // TODO: Send update to controller
-        sendPlayerUpdateToController(currentEditingPlayer.controllerId, {
+        console.log('✅ Joueur mis à jour localement:', currentEditingPlayer.controllerId, {
             name: newName,
             avatar: newAvatar
         });
@@ -726,42 +1013,6 @@ function goBackToLogin() {
     }
 }
 
-function showMessage(message, type = 'info') {
-    const messageDiv = document.createElement('div');
-    
-    let bgColor = 'linear-gradient(135deg, #00ffff, #0099cc)';
-    if (type === 'success') bgColor = 'linear-gradient(135deg, #33ff33, #00cc00)';
-    if (type === 'error') bgColor = 'linear-gradient(135deg, #ff3333, #cc0000)';
-    
-    messageDiv.style.cssText = `
-        position: fixed;
-        top: 20px;
-        right: 20px;
-        background: ${bgColor};
-        color: white;
-        padding: 15px 20px;
-        border-radius: 8px;
-        font-family: var(--font-tech);
-        font-size: 12px;
-        z-index: 1000;
-        animation: slideIn 0.3s ease-out;
-        box-shadow: 0 0 20px rgba(0, 255, 255, 0.5);
-        max-width: 300px;
-    `;
-    messageDiv.textContent = message;
-    
-    document.body.appendChild(messageDiv);
-    
-    setTimeout(() => {
-        messageDiv.style.animation = 'slideOut 0.3s ease-out forwards';
-        setTimeout(() => {
-            if (document.body.contains(messageDiv)) {
-                document.body.removeChild(messageDiv);
-            }
-        }, 300);
-    }, 3000);
-}
-
 // Add CSS animations for messages
 const messageStyle = document.createElement('style');
 messageStyle.textContent = `
@@ -773,24 +1024,65 @@ messageStyle.textContent = `
         from { transform: translateX(0); opacity: 1; }
         to { transform: translateX(100%); opacity: 0; }
     }
+    
+    /* ✅ NOUVEAU : Styles pour les inputs d'erreur */
+    .error-input {
+        border-color: #ff3333 !important;
+        box-shadow: 0 0 5px rgba(255, 51, 51, 0.5) !important;
+    }
 `;
 document.head.appendChild(messageStyle);
 
-function kickPlayer(controllerId, playerName) {
+async function kickPlayer(controllerId, playerName) {
     if (confirm(`Are you sure you want to kick "${playerName}"?\nThis will free up their controller for others to use.`)) {
         
-        // Remove player from lobby
-        const playerIndex = players.findIndex(player => player.controllerId === controllerId);
-        if (playerIndex !== -1) {
-            players.splice(playerIndex, 1);
-            updatePlayersDisplay();
+        try {
+            console.log(`🗑️ Kicking player: ${playerName} (${controllerId})`);
             
-            showMessage(`Player "${playerName}" has been kicked from the lobby`, 'success');
-            console.log(`Player kicked: ${playerName} (${controllerId})`);
+            // ✅ NOUVEAU : Appeler le backend pour supprimer le joueur de la session
+            const backendUrl = getBackendUrl();
             
-            // TODO: Send disconnect message to the controller
-            // This would close their controller window or show a "disconnected" message
-            sendDisconnectToController(controllerId);
+            // ✅ CORRIGÉ : Trouver le playerId associé au controllerId
+            const player = players.find(p => p.controllerId === controllerId);
+            if (!player || !player.playerId) {
+                throw new Error('Player ID not found for this controller');
+            }
+            
+            console.log(`🔍 Found player ID: ${player.playerId} for controller: ${controllerId}`);
+            
+            const response = await fetch(`${backendUrl}/api/session/leave`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    playerId: player.playerId
+                })
+            });
+            
+            if (response.ok) {
+                const result = await response.json();
+                console.log('✅ Player kicked from session:', result);
+                
+                // ✅ NOUVEAU : Supprimer le joueur de la liste locale
+                const playerIndex = players.findIndex(player => player.controllerId === controllerId);
+                if (playerIndex !== -1) {
+                    players.splice(playerIndex, 1);
+                    updatePlayersDisplay();
+                }
+                
+                showMessage(`Player "${playerName}" has been kicked from the lobby`, 'success');
+                
+                // ✅ NOUVEAU : Envoyer le signal de déconnexion au contrôleur
+                sendDisconnectToController(controllerId);
+                
+            } else {
+                throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+            }
+            
+        } catch (error) {
+            console.error('❌ Error kicking player:', error);
+            showMessage(`Failed to kick player: ${error.message}`, 'error');
         }
     }
 }
@@ -881,26 +1173,244 @@ function addHighScore(playerName, score, round, time) {
 }
 
 function sendDisconnectToController(controllerId) {
-    // TODO: Implement real disconnect logic
-    // This would send a message to the controller to disconnect/close
-    console.log(`Sending disconnect signal to controller: ${controllerId}`);
+    console.log(`📡 Sending disconnect signal to controller: ${controllerId}`);
     
-    // Example: Could send MQTT message, WebSocket message, etc.
-    // publishMessage(`controller/${controllerId}/disconnect`, 'kicked_from_lobby');
+    // ✅ NOUVEAU : Envoyer le signal de déconnexion via MQTT
+    if (mqttClient && mqttClient.connected) {
+        try {
+            const message = {
+                type: 'kicked_from_lobby',
+                controllerId: controllerId,
+                reason: 'Player was kicked by lobby admin',
+                timestamp: Date.now()
+            };
+            
+            const topic = `group-53/controller/${controllerId}/disconnect`;
+            mqttClient.publish(topic, JSON.stringify(message));
+            
+            console.log(`✅ MQTT disconnect signal sent to ${topic}:`, message);
+        } catch (error) {
+            console.error('❌ Error sending MQTT disconnect signal:', error);
+        }
+    } else {
+        console.log('⚠️ MQTT not available, disconnect signal sent locally only');
+    }
+    
+    // ✅ NOUVEAU : Envoyer aussi via HTTP comme fallback
+    sendDisconnectViaHttp(controllerId);
+}
+
+// ✅ NOUVEAU : Fonction pour envoyer le signal de déconnexion via HTTP
+async function sendDisconnectViaHttp(controllerId) {
+    try {
+        const backendUrl = getBackendUrl();
+        const response = await fetch(`${backendUrl}/api/controller/${controllerId}/disconnect`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                controllerId: controllerId,
+                reason: 'kicked_from_lobby',
+                timestamp: Date.now()
+            })
+        });
+        
+        if (response.ok) {
+            console.log(`✅ HTTP disconnect signal sent to controller ${controllerId}`);
+        } else {
+            console.warn(`⚠️ HTTP disconnect signal failed for controller ${controllerId}:`, response.status);
+        }
+    } catch (error) {
+        console.log('ℹ️ HTTP disconnect signal not available (controller may be offline)');
+    }
 }
 
 function sendPlayerUpdateToController(controllerId, updates) {
-    // TODO: Implement real update logic
-    // This would send the updated player data to the controller
-    console.log(`Sending player update to controller: ${controllerId}`, updates);
+    console.log(`📡 Sending player update to controller: ${controllerId}`, updates);
     
-    // Example: Could send MQTT message, WebSocket message, etc.
-    // publishMessage(`controller/${controllerId}/update`, updates);
+    // ✅ NOUVEAU : Envoyer la mise à jour via MQTT si disponible
+    if (mqttClient && mqttClient.connected) {
+        try {
+            const message = {
+                type: 'player_update',
+                controllerId: controllerId,
+                updates: updates,
+                timestamp: Date.now()
+            };
+            
+            const topic = `group-53/controller/${controllerId}/update`;
+            mqttClient.publish(topic, JSON.stringify(message));
+            
+            console.log(`✅ MQTT update sent to ${topic}:`, message);
+        } catch (error) {
+            console.error('❌ Error sending MQTT update:', error);
+        }
+    } else {
+        console.log('⚠️ MQTT not available, update sent locally only');
+    }
+    
+    // ✅ NOUVEAU : Envoyer aussi via HTTP si possible
+    sendPlayerUpdateViaHttp(controllerId, updates);
 }
 
-// Utility function to get avatar by ID
+// ✅ NOUVEAU : Fonction pour envoyer les mises à jour via HTTP
+async function sendPlayerUpdateViaHttp(controllerId, updates) {
+    try {
+        const backendUrl = getBackendUrl();
+        const response = await fetch(`${backendUrl}/api/controller/${controllerId}/update`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                controllerId: controllerId,
+                updates: updates,
+                timestamp: Date.now()
+            })
+        });
+        
+        if (response.ok) {
+            console.log(`✅ HTTP update sent to controller ${controllerId}`);
+        } else {
+            console.warn(`⚠️ HTTP update failed for controller ${controllerId}:`, response.status);
+        }
+    } catch (error) {
+        console.log('ℹ️ HTTP update not available (controller may be offline)');
+    }
+}
+
+// ✅ NOUVEAU : Gestion du loading pour les boutons
+function setButtonLoading(button, isLoading) {
+    if (!button) return;
+    
+    const btnText = button.querySelector('.btn-text');
+    const loader = button.querySelector('.btn-loader');
+    
+    if (isLoading) {
+        button.classList.add('loading');
+        button.disabled = true;
+        if (btnText) btnText.style.opacity = '0';
+        if (loader) loader.style.display = 'block';
+    } else {
+        button.classList.remove('loading');
+        button.disabled = false;
+        if (btnText) btnText.style.opacity = '1';
+        if (loader) loader.style.display = 'none';
+    }
+}
+
+// ✅ NOUVEAU : Fonction pour afficher/masquer le loading global
+function showLoading(show) {
+    const loadingOverlay = document.getElementById('loadingOverlay');
+    if (loadingOverlay) {
+        loadingOverlay.style.display = show ? 'flex' : 'none';
+    }
+}
+
+// ✅ NOUVEAU : Fonction pour gérer les erreurs de validation
+function handleValidationError(message, inputElement = null) {
+    showMessage(message, 'error');
+    if (inputElement) {
+        inputElement.focus();
+        inputElement.classList.add('error-input');
+        setTimeout(() => {
+            inputElement.classList.remove('error-input');
+        }, 3000);
+    }
+}
+
+// ✅ NOUVEAU : Fonction pour nettoyer les erreurs de validation
+function clearValidationErrors() {
+    const errorInputs = document.querySelectorAll('.error-input');
+    errorInputs.forEach(input => input.classList.remove('error-input'));
+}
+
+// ✅ SUPPRIMÉ : Fonctions de permissions complexes (plus nécessaires)
+// L'édition est maintenant directe et simple
+
+// ✅ SÉCURISÉ : Fonction utilitaire pour obtenir un avatar par ID avec fallback
 function getAvatarById(avatarId) {
-    return avatarOptions.find(avatar => avatar.id === avatarId) || avatarOptions[0];
+    const avatar = avatarOptions.find(avatar => avatar.id === avatarId);
+    if (!avatar || !avatar.class || !avatar.url) {
+        console.warn(`⚠️ Avatar invalide pour l'ID ${avatarId}, utilisation de l'avatar par défaut`);
+        return avatarOptions[0];
+    }
+    return avatar;
+}
+
+// ✅ NOUVEAU : Fonction pour s'assurer qu'un joueur a un avatar valide
+function ensurePlayerAvatar(player) {
+    if (!player.avatar || !player.avatar.class || !player.avatar.url) {
+        console.warn(`⚠️ Avatar manquant pour le joueur ${player.name || player.username}, attribution de l'avatar par défaut`);
+        player.avatar = avatarOptions[0];
+    }
+    return player;
+}
+
+// ✅ NOUVEAU : Fonction pour charger les avatars depuis l'API backend (comme dans home.js)
+async function loadAvailableAvatars() {
+    try {
+        console.log('📡 Chargement des avatars depuis l\'API backend...');
+        const backendUrl = getBackendUrl();
+        const avatarEndpoint = `${backendUrl}/api/avatars`;
+        console.log('🔗 URL complète avatars:', avatarEndpoint);
+        
+        const response = await fetch(avatarEndpoint, {
+            method: 'GET',
+            headers: {
+                'Content-Type': 'application/json'
+            }
+        });
+        
+        console.log('📡 Response status avatars:', response.status);
+        
+        if (response.ok) {
+            const avatarsData = await response.json();
+            console.log('✅ Avatars récupérés depuis l\'API:', avatarsData);
+            
+            // Le backend retourne: { "avatars": [...], "count": 9 }
+            if (avatarsData.avatars && avatarsData.avatars.length > 0) {
+                // Mettre à jour la liste des avatars avec les données de l'API
+                avatarOptions.length = 0; // Vider la liste
+                avatarsData.avatars.forEach(avatar => {
+                    avatarOptions.push({
+                        id: avatar.id,
+                        name: avatar.name || `Avatar ${avatar.id}`,
+                        url: `/api/avatars/${avatar.id}`,
+                        class: `avatar-${avatar.id}`
+                    });
+                });
+                console.log('📦 Avatars mis à jour depuis l\'API:', avatarOptions);
+            } else {
+                console.warn('⚠️ Aucun avatar reçu de l\'API, utilisation des avatars par défaut');
+            }
+        } else {
+            throw new Error(`Erreur ${response.status}: ${response.statusText}`);
+        }
+        
+    } catch (error) {
+        console.error('❌ Erreur lors du chargement des avatars depuis l\'API:', error);
+        console.log('🔄 Utilisation du fallback statique pour les avatars');
+        generateStaticAvatars();
+    }
+}
+
+// ✅ NOUVEAU : Fonction de fallback pour générer des avatars statiques (comme dans home.js)
+function generateStaticAvatars() {
+    console.log('🔄 Génération des avatars statiques en mode fallback...');
+    avatarOptions.length = 0; // Vider la liste
+    
+    for (let i = 1; i <= 9; i++) {
+        avatarOptions.push({
+            id: i,
+            name: `Avatar ${i}`,
+            url: `/api/avatars/${i}`,
+            class: `avatar-${i}`
+        });
+    }
+    
+    console.log('📦 Avatars statiques générés:', avatarOptions);
 }
 
 // Utility function to generate random avatar
@@ -997,6 +1507,11 @@ window.lobbyAPI = {
     kickPlayer: kickPlayer,
     editPlayer: editPlayer,
     
+    // ✅ NOUVEAU : Gestion avancée des joueurs
+    savePlayerChanges: savePlayerChanges,
+    updatePlayerLocally: updatePlayerLocally,
+    sendPlayerUpdateToController: sendPlayerUpdateToController,
+    
     // Lobby state
     setLobbyState: setLobbyState,
     getLobbyState: () => lobbyState,
@@ -1010,10 +1525,19 @@ window.lobbyAPI = {
     clearHighScores: clearHighScores,
     getHighScores: () => [...highScores],
     
-    // Utilities
+    // ✅ NOUVEAU : Utilitaires avancés
     showMessage: showMessage,
     getAvatarOptions: () => [...avatarOptions],
-    validatePlayerName: validatePlayerName
+    validatePlayerName: validatePlayerName,
+    getCurrentUser: getCurrentUser,
+    isUserLoggedIn: isUserLoggedIn,
+    getBackendUrl: getBackendUrl,
+    
+    // ✅ NOUVEAU : Gestion des erreurs et du loading
+    setButtonLoading: setButtonLoading,
+    showLoading: showLoading,
+    handleValidationError: handleValidationError,
+    clearValidationErrors: clearValidationErrors
 };
 
 // Example usage for external integration:

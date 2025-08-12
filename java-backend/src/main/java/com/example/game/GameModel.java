@@ -18,7 +18,7 @@ public class GameModel {
     }
 
     public static class PlayerState {
-        public final String username;
+        public String username; // ✅ CORRIGÉ : Supprimé 'final' pour permettre la modification
         public int score = 0;
         public PlayerStatus status = PlayerStatus.ACTIVE;
         

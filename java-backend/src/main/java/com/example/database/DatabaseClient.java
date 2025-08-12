@@ -133,6 +133,60 @@ public class DatabaseClient {
     }
 
     /**
+     * ✅ NOUVEAU : Update the Controller's username 
+     */
+    public static Future<Boolean> updateControllerUsername(String controllerId, String newUsername) {
+        Promise<Boolean> promise = Promise.promise();
+        
+        // ✅ CORRIGÉ : Trouver le playerId associé au controllerId et mettre à jour le nom
+        // 1. D'abord, chercher le playerId dans la table lobby_players via le controllerId
+        // 2. Ensuite, mettre à jour le nom dans la table Players
+        
+        String findPlayerSql = "SELECT lp.player_id FROM lobby_players lp " +
+                              "JOIN Players p ON lp.player_id = p.PID " +
+                              "WHERE lp.controller_id = ?";
+        
+        getInstance().preparedQuery(findPlayerSql)
+            .execute(Tuple.of(controllerId))
+            .onSuccess(rows -> {
+                if (rows.size() > 0) {
+                    int playerId = rows.iterator().next().getInteger("player_id");
+                    logger.info("Found player ID {} for controller {}", playerId, controllerId);
+                    
+                    // Maintenant mettre à jour le nom dans la table Players
+                    String updateUsernameSql = "UPDATE Players SET username = ? WHERE PID = ?";
+                    
+                    getInstance().preparedQuery(updateUsernameSql)
+                        .execute(Tuple.of(newUsername, playerId))
+                        .onSuccess(updateRows -> {
+                            boolean updated = updateRows.rowCount() > 0;
+                            promise.complete(updated);
+                            
+                            if (updated) {
+                                logger.info("Controller username updated successfully for controller: {} (player: {})", controllerId, playerId);
+                            } else {
+                                logger.warn("Failed to update username for player ID: {} (player not found)", playerId);
+                            }
+                        })
+                        .onFailure(updateErr -> {
+                            logger.error("Database error updating username: {}", updateErr.getMessage());
+                            promise.fail(updateErr);
+                        });
+                        
+                } else {
+                    logger.warn("No player found for controller: {}", controllerId);
+                    promise.complete(false);
+                }
+            })
+            .onFailure(err -> {
+                logger.error("Database error finding player for controller: {}", err.getMessage());
+                promise.fail(err);
+            });
+        
+        return promise.future();
+    }
+
+    /**
      * Get the Player Profile
      */
     public static Future<JsonObject> getPlayerProfile(int playerId) {

@@ -138,6 +138,9 @@ public class HttpServerVerticle extends AbstractVerticle {
         router.get("/api/controller/ready").handler(playerController::handleReadyControllers);
         router.get("/api/controller/check/:controllerId").handler(playerController::handleCheckControllerAvailability);
         
+        // ✅ NOUVEAU : Route pour mettre à jour le nom des contrôleurs
+        router.put("/api/controller/username").handler(playerController::handleUpdateControllerUsername);
+        
         // Game management routes
         router.post("/api/game/start").handler(playerController::handleGameStart);
         

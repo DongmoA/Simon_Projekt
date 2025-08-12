@@ -451,69 +451,6 @@ async function loginUser(username, password, rememberMe = false) {
 
 
 /**
- * Connexion utilisateur - APPEL API RÉEL (VERSION CORRIGÉE)
- */
-/**
- * Connexion utilisateur - APPEL API RÉEL (VERSION FINALE CORRIGÉE)
- */
-async function loginUser(username, password, rememberMe = false) {
-    try {
-        console.log('🔑 Tentative de connexion pour:', username);
-        
-        // Appel API réel au backend
-        const response = await fetch(CONFIG.BACKEND_URL + CONFIG.API_ENDPOINTS.login, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-                username: username,
-                password: password
-            })
-        });
-
-        console.log('📡 Status de la réponse login:', response.status);
-        const result = await response.json();
-        console.log('🔑 Réponse COMPLÈTE du login:', JSON.stringify(result, null, 2));
-        
-        if (response.ok && result.success !== false) {
-            
-            console.log('✅ Connexion réussie');
-            console.log('🔍 PlayerId reçu:', result.playerId);
-            console.log('🔍 Type du playerId:', typeof result.playerId);
-            
-            // Stocker les informations utilisateur avec le playerId retourné par le backend
-            const user = {
-                username: username,
-                token: result.token || 'token-' + Date.now(),
-                loginTime: new Date().toISOString(),
-                userInfo: result.user || {},
-                playerId: result.playerId || null // IMPORTANT: Récupérer le playerId du backend
-            };
-
-            console.log('💾 Stockage des données utilisateur:', JSON.stringify(user, null, 2));
-            Storage.set(CONFIG.STORAGE_KEYS.USER, user);
-            
-            if (rememberMe) {
-                Storage.set(CONFIG.STORAGE_KEYS.REMEMBER_ME, true);
-            }
-
-            // Redirection vers la page d'accueil
-            window.location.href = 'home.html';
-            return { success: true };
-            
-        } else {
-            console.log('❌ Échec de la connexion:', result);
-            return { success: false, message: result.message || ERROR_MESSAGES.INVALID_LOGIN };
-        }
-        
-    } catch (error) {
-        console.error('❌ Erreur de connexion:', error);
-        return { success: false, message: ERROR_MESSAGES.NETWORK_ERROR };
-    }
-}
-
-/**
  * SOLUTION ALTERNATIVE: Récupérer le playerId après le login
  * Il faudrait que votre ami ajoute cette route dans le backend
  */
@@ -549,7 +486,7 @@ function logoutUser() {
     showSuccess(SUCCESS_MESSAGES.LOGOUT_SUCCESS);
     
     setTimeout(() => {
-        window.location.href = 'login2.html';
+        window.location.href = 'index.html';
     }, 1000);
 }
 
@@ -733,7 +670,7 @@ function handleRegisterForm() {
                 showSuccess(result.message);
                 // Redirection après 2 secondes
                 setTimeout(() => {
-                    window.location.href = 'login2.html';
+                    window.location.href = 'index.html';
                 }, 2000);
             } else {
                 showError(result.message);

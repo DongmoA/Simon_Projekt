@@ -43,6 +43,9 @@ public class GameStateManager {
         this.vertx = vertx;
         this.eventBus = vertx.eventBus();
         logger.info("GameStateManager initialized");
+        
+        // ✅ NOUVEAU : Initialiser les écouteurs d'événements
+        initializeEventListeners();
     }
     
     /**
@@ -323,5 +326,42 @@ public class GameStateManager {
 
     private Future<Integer> createNewLobby() {
         return DatabaseClient.createLobby("Simon Multiplayer Session", MAX_PLAYERS);
+    }
+    
+    /**
+     * ✅ NOUVEAU : Initialiser les écouteurs d'événements pour synchroniser les données
+     */
+    private void initializeEventListeners() {
+        // Écouter les mises à jour de nom d'utilisateur
+        eventBus.consumer("player.events", message -> {
+            try {
+                JsonObject event = (JsonObject) message.body();
+                String eventType = event.getString("type");
+                
+                if ("USERNAME_UPDATED".equals(eventType)) {
+                    int playerId = event.getInteger("playerId");
+                    String newUsername = event.getString("newUsername");
+                    
+                    // ✅ NOUVEAU : Mettre à jour le nom en mémoire
+                    PlayerState playerState = playerStates.get(playerId);
+                    if (playerState != null) {
+                        String oldUsername = playerState.username;
+                        playerState.username = newUsername;
+                        
+                        logger.info("✅ Username updated in GameStateManager: {} -> {} (Player ID: {})", 
+                            oldUsername, newUsername, playerId);
+                        
+                        // ✅ NOUVEAU : Publier la mise à jour MQTT pour synchroniser le frontend
+                        publishLobbyUpdate();
+                    } else {
+                        logger.warn("⚠️ Player {} not found in session for username update", playerId);
+                    }
+                }
+            } catch (Exception e) {
+                logger.error("❌ Error handling player event: {}", e.getMessage());
+            }
+        });
+        
+        logger.info("✅ Event listeners initialized in GameStateManager");
     }
 }
