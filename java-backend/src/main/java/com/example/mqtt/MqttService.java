@@ -62,7 +62,28 @@ public class MqttService {
      * Handle controller ready message
      */
     public void handleControllerReady(String controllerId, boolean isReady) {
-        logger.info("Controller {} ready status: {}", controllerId, isReady);
+        logger.info("🎮 Controller {} ready status: {}", controllerId, isReady);
+        
+        // Mettre à jour le statut du joueur dans GameStateManager
+        GameStateManager gameStateManager = GameStateManager.getInstance(vertx);
+        Integer playerId = gameStateManager.getPlayerForController(controllerId);
+        
+        if (playerId != null) {
+            // Mettre à jour le statut du joueur
+            gameStateManager.updatePlayerStatus(playerId, isReady)
+                .onSuccess(sessionInfo -> {
+                    logger.info("✅ Player {} (controller: {}) status updated to: {}", 
+                        playerId, controllerId, isReady ? "READY" : "WAITING");
+                    
+                    // Publier la mise à jour du lobby
+                    publishLobbyUpdate();
+                })
+                .onFailure(error -> {
+                    logger.error("❌ Failed to update player status: {}", error.getMessage());
+                });
+        } else {
+            logger.warn("⚠️ No player found for controller: {}", controllerId);
+        }
         
         if (isReady) {
             logger.info("✅ {} is ready to play", controllerId);
@@ -74,6 +95,31 @@ public class MqttService {
         }
     }
     
+    /**
+     * Publier les mises à jour du lobby via MQTT
+     */
+    private void publishLobbyUpdate() {
+        try {
+            GameStateManager gameStateManager = GameStateManager.getInstance(vertx);
+            JsonObject sessionInfo = gameStateManager.getSessionInfo();
+            
+            // Publier la liste des joueurs
+            JsonObject playerUpdate = new JsonObject()
+                .put("type", "player_list_update")
+                .put("players", sessionInfo.getJsonArray("players"))
+                .put("playerCount", sessionInfo.getInteger("playerCount"))
+                .put("timestamp", System.currentTimeMillis());
+            
+            publishMessage("group-53/lobby/players", playerUpdate);
+            
+            logger.debug("📡 Published lobby update: {} players", 
+                sessionInfo.getInteger("playerCount"));
+                
+        } catch (Exception e) {
+            logger.error("❌ Error publishing lobby update: {}", e.getMessage());
+        }
+    }
+
     /**
      * Handle controller register message
      */
@@ -178,6 +224,25 @@ public class MqttService {
             logger.debug("📡 EventBus: Sent controller list ({})", registeredControllers.size());
         });
         
+        // Consumer pour les demandes de contrôleurs
+        vertx.eventBus().consumer("player.controllers.request", message -> {
+            logger.info("📡 Received controllers request via EventBus");
+            List<String> controllers = getRegisteredControllers();
+            message.reply(new JsonObject().put("controllers", new JsonArray(controllers)));
+        });
+        
+        // Consumer pour démarrer le jeu
+        vertx.eventBus().consumer("mqtt.game.start", message -> {
+            logger.info("🎮 Received game start request via EventBus");
+            try {
+                handleGameStart();
+                message.reply(new JsonObject().put("success", true).put("message", "Game started"));
+            } catch (Exception e) {
+                logger.error("❌ Error starting game: {}", e.getMessage());
+                message.fail(500, "Failed to start game: " + e.getMessage());
+            }
+        });
+        
         logger.info("📡 EventBus consumers registered");
     }
     
@@ -227,7 +292,7 @@ public class MqttService {
      * Handle game start command
      */
     public void handleGameStart() {
-        logger.info("🚀 Game start command received");
+        logger.info("🚀 Game start command received with {} controllers", registeredControllers.size());
         
         if (registeredControllers.size() < 2) {
             logger.warn("⚠️ Not enough controllers to start game: {}", registeredControllers.size());

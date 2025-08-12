@@ -570,6 +570,103 @@ public class PlayerService {
                .encode());
     }
 
+    /**
+     * Handle game start request
+     * POST /api/game/start
+     */
+    public void handleGameStart(RoutingContext ctx) {
+        try {
+            // Vérifier que tous les joueurs dans le lobby sont ready
+            JsonObject sessionInfo = gameStateManager.getSessionInfo();
+            JsonArray players = sessionInfo.getJsonArray("players");
+            
+            if (players == null || players.size() == 0) {
+                ctx.response()
+                   .setStatusCode(400)
+                   .putHeader("Content-Type", "application/json")
+                   .putHeader("Access-Control-Allow-Origin", "*")
+                   .end(new JsonObject()
+                       .put("success", false)
+                       .put("error", "No players in lobby")
+                       .encode());
+                return;
+            }
+            
+            // Vérifier que tous les joueurs sont ready
+            boolean allReady = true;
+            List<String> notReadyPlayers = new ArrayList<>();
+            
+            logger.info("🎮 Checking player statuses for game start:");
+            
+            for (int i = 0; i < players.size(); i++) {
+                JsonObject player = players.getJsonObject(i);
+                String status = player.getString("status");
+                String username = player.getString("username");
+                
+                logger.info("🎮 Player {}: status = {}", username, status);
+                
+                if (!"READY".equals(status)) {
+                    allReady = false;
+                    notReadyPlayers.add(username);
+                }
+            }
+            
+            logger.info("🎮 All players ready: {} (not ready: {})", allReady, notReadyPlayers);
+            
+            if (!allReady) {
+                ctx.response()
+                   .setStatusCode(400)
+                   .putHeader("Content-Type", "application/json")
+                   .putHeader("Access-Control-Allow-Origin", "*")
+                   .end(new JsonObject()
+                       .put("success", false)
+                       .put("error", "Not all players are ready: " + String.join(", ", notReadyPlayers))
+                       .encode());
+                return;
+            }
+            
+            // Tous les joueurs sont ready, démarrer le jeu
+            logger.info("🎮 Starting game with {} ready players", players.size());
+            
+            // Appeler handleGameStart du MqttService via EventBus
+            vertx.eventBus().request("mqtt.game.start", new JsonObject(), reply -> {
+                if (reply.succeeded()) {
+                    JsonObject result = (JsonObject) reply.result().body();
+                    ctx.response()
+                       .setStatusCode(200)
+                       .putHeader("Content-Type", "application/json")
+                       .putHeader("Access-Control-Allow-Origin", "*")
+                       .end(new JsonObject()
+                           .put("success", true)
+                           .put("message", "Game started successfully")
+                           .put("playerCount", players.size())
+                           .encode());
+                } else {
+                    logger.error("Failed to start game: {}", reply.cause().getMessage());
+                    ctx.response()
+                       .setStatusCode(500)
+                       .putHeader("Content-Type", "application/json")
+                       .putHeader("Access-Control-Allow-Origin", "*")
+                       .end(new JsonObject()
+                           .put("success", false)
+                           .put("error", "Failed to start game: " + reply.cause().getMessage())
+                           .encode());
+                }
+            });
+            
+        } catch (Exception e) {
+            logger.error("Error starting game: {}", e.getMessage());
+            ctx.response()
+               .setStatusCode(500)
+               .putHeader("Content-Type", "application/json")
+               .putHeader("Access-Control-Allow-Origin", "*")
+               .end(new JsonObject()
+                   .put("success", false)
+                   .put("error", "Internal server error")
+                   .encode());
+        }
+    }
+
 }
 
 

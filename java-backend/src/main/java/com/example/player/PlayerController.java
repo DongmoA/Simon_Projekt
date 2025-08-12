@@ -451,4 +451,8 @@ public class PlayerController {
    public void handleCheckControllerAvailability(RoutingContext ctx) {
     playerService.handleCheckControllerAvailability(ctx);
    }
+
+   public void handleGameStart(RoutingContext ctx) {
+    playerService.handleGameStart(ctx);
+   }
 }
