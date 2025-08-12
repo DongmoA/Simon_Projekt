@@ -116,16 +116,9 @@
                     </label>
                 </div>
 
-                <button type="submit" class="game-button" id="loginButton">
-                    <div class="btn-bg"></div>
-                    <div class="btn-content">
-                        <div class="btn-text">ENTER GAME</div>
-                        <div class="btn-loader">
-                            <div class="loader-pixel"></div>
-                            <div class="loader-pixel"></div>
-                            <div class="loader-pixel"></div>
-                        </div>
-                    </div>
+                <button type="submit" id="loginButton" class="login-btn">
+                    <span class="btn-text">🎮 LOGIN</span>
+                    <span class="btn-loading">⏳ Loading...</span>
                 </button>
             </form>
 
@@ -138,6 +131,7 @@
         </div>
     </div>
 
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
     <script src="js/script.js"></script>
 </body>
 </html>

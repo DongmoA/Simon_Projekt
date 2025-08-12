@@ -1,6 +1,7 @@
 let players = [];
 let lobbyState = 'waiting'; // 'waiting' or 'playing'
 let currentEditingPlayer = null;
+let mqttClient = null; // Nouveau: client MQTT pour le lobby
 
 // Avatar configurations
 const avatarOptions = [
@@ -31,7 +32,8 @@ document.addEventListener('DOMContentLoaded', function() {
     initializeLobby();
     initializeParticles();
     setupEventListeners();
-    updatePlayersDisplay();
+    initializeMQTTConnection(); // Nouveau: initialiser MQTT
+    loadPlayersFromServer(); // Nouveau: charger les joueurs depuis le serveur
     
     setTimeout(() => {
         document.body.classList.add('loaded');
@@ -39,41 +41,10 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 
 function initializeLobby() {
-    console.log('Lobby initialized');
+    console.log('🎮 Lobby initialized');
     
-    // Example players data - replace with real data later
-    players = [
-        {
-            name: 'Player1',
-            controllerId: 'web-abc123',
-            avatar: avatarOptions[0], // gaming
-            totalMoves: 24,
-            time: '01:45',
-            round: 5,
-            score: 1250,
-            status: 'ready'
-        },
-        {
-            name: 'GamerX',
-            controllerId: 'web-def456',
-            avatar: avatarOptions[1], // robot
-            totalMoves: 18,
-            time: '01:12',
-            round: 4,
-            score: 980,
-            status: 'waiting'
-        },
-        {
-            name: 'SimonPro',
-            controllerId: 'web-ghi789',
-            avatar: avatarOptions[2], // wizard
-            totalMoves: 32,
-            time: '02:18',
-            round: 6,
-            score: 1580,
-            status: 'ready'
-        }
-    ];
+    // Initialiser avec une liste vide - les joueurs seront chargés depuis le serveur
+    players = [];
     
     updatePlayersDisplay();
     updateLobbyStatus();
@@ -91,6 +62,158 @@ function initializeParticles() {
         particle.style.animationDuration = (6 + Math.random() * 4) + 's';
         container.appendChild(particle);
     }
+}
+
+// ==================== CONNEXION MQTT LOBBY ====================
+
+function initializeMQTTConnection() {
+    // Vérifier si MQTT est disponible
+    if (typeof mqtt === 'undefined') {
+        console.warn('⚠️ MQTT library not available, using HTTP polling only');
+        return;
+    }
+    
+    try {
+        // Connexion au broker MQTT local
+        const brokerUrl = 'ws://localhost:9001';
+        
+        mqttClient = mqtt.connect(brokerUrl, {
+            clientId: 'lobby-' + Math.random().toString(36).substring(2, 8),
+            clean: true,
+            reconnectPeriod: 5000,
+            connectTimeout: 10000
+        });
+        
+        mqttClient.on('connect', () => {
+            console.log('✅ Lobby connected to MQTT broker');
+            
+            // S'abonner aux mises à jour des joueurs
+            mqttClient.subscribe('group-53/lobby/players', (err) => {
+                if (err) {
+                    console.error('❌ Failed to subscribe to player updates:', err);
+                } else {
+                    console.log('📡 Subscribed to player updates');
+                }
+            });
+            
+            // S'abonner aux mises à jour du statut du lobby
+            mqttClient.subscribe('group-53/lobby/status', (err) => {
+                if (err) {
+                    console.error('❌ Failed to subscribe to lobby status:', err);
+                } else {
+                    console.log('📡 Subscribed to lobby status');
+                }
+            });
+        });
+        
+        mqttClient.on('message', (topic, message) => {
+            if (topic === 'group-53/lobby/players') {
+                handlePlayerUpdate(message.toString());
+            } else if (topic === 'group-53/lobby/status') {
+                handleLobbyStatusUpdate(message.toString());
+            }
+        });
+        
+        mqttClient.on('error', (error) => {
+            console.error('❌ Lobby MQTT Error:', error);
+        });
+        
+        mqttClient.on('close', () => {
+            console.log('⚠️ Lobby MQTT connection closed');
+        });
+        
+    } catch (error) {
+        console.error('❌ Failed to initialize MQTT connection:', error);
+    }
+}
+
+function handlePlayerUpdate(message) {
+    try {
+        const data = JSON.parse(message);
+        
+        if (data.type === 'player_list_update' && data.players) {
+            console.log('📡 Received player list update:', data.players);
+            
+            // Mettre à jour la liste des joueurs
+            players = data.players.map(player => ({
+                ...player,
+                avatar: avatarOptions.find(av => av.id === player.avatarId) || avatarOptions[0]
+            }));
+            
+            updatePlayersDisplay();
+            updateLobbyStatus();
+            
+            // Afficher une notification si de nouveaux joueurs sont connectés
+            if (data.players.length > 0) {
+                showNotification(`${data.players.length} player(s) in lobby`, 'info');
+            }
+        }
+    } catch (error) {
+        console.error('❌ Error parsing player update:', error);
+    }
+}
+
+function handleLobbyStatusUpdate(message) {
+    try {
+        const data = JSON.parse(message);
+        
+        if (data.status) {
+            lobbyState = data.status;
+            updateLobbyStatus();
+            console.log('📡 Lobby status updated:', data.status);
+        }
+    } catch (error) {
+        console.error('❌ Error parsing lobby status update:', error);
+    }
+}
+
+// ==================== CHARGEMENT DES JOUEURS ====================
+
+async function loadPlayersFromServer() {
+    try {
+        const response = await fetch('/api/session/info');
+        
+        if (response.ok) {
+            const data = await response.json();
+            
+            if (data.success && data.session && data.session.players) {
+                players = data.session.players.map(player => ({
+                    ...player,
+                    avatar: avatarOptions.find(av => av.id === player.avatarId) || avatarOptions[0]
+                }));
+                
+                updatePlayersDisplay();
+                updateLobbyStatus();
+                
+                console.log(`📡 Loaded ${players.length} players from server`);
+            }
+        } else {
+            console.warn('Failed to load players from server:', response.status);
+        }
+    } catch (error) {
+        console.error('Error loading players from server:', error);
+    }
+}
+
+function showNotification(message, type = 'info') {
+    const notification = document.createElement('div');
+    notification.className = `notification ${type}`;
+    notification.textContent = message;
+    
+    document.body.appendChild(notification);
+    
+    setTimeout(() => {
+        notification.classList.add('show');
+    }, 100);
+    
+    setTimeout(() => {
+        notification.classList.remove('show');
+        setTimeout(() => {
+            if (document.body.contains(notification)) {
+                document.body.removeChild(notification);
+            }
+        }, 300);
+    }, 3000);
 }
 
 function setupEventListeners() {
@@ -747,17 +870,17 @@ window.lobbyAPI = {
 };
 
 // Example usage for external integration:
-// window.lobbyAPI.addPlayer({
-//     name: 'NewPlayer',
-//     controllerId: 'web-xyz789',
-//     avatar: window.lobbyAPI.getAvatarOptions()[0],
-//     status: 'ready'
-// });
+window.lobbyAPI.addPlayer({
+    name: 'NewPlayer',
+    controllerId: 'web-xyz789',
+     avatar: window.lobbyAPI.getAvatarOptions()[0],
+    status: 'ready'
+ });
 
-// window.lobbyAPI.updatePlayer('web-abc123', {
-//     score: 1500,
-//     round: 8,
-//     status: 'ready'
-// });
+ window.lobbyAPI.updatePlayer('web-abc123', {
+     score: 1500,
+    round: 8,
+     status: 'ready'
+ });
 
-// window.lobbyAPI.setLobbyState('playing');
+ window.lobbyAPI.setLobbyState('playing');

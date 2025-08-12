@@ -1,13 +1,9 @@
 package com.example.game;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.TimeUnit;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,11 +12,9 @@ import io.vertx.core.Future;
 import io.vertx.core.Promise;
 import io.vertx.core.Vertx;
 import io.vertx.core.eventbus.EventBus;
-import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 
 import com.example.database.DatabaseClient;
-import com.example.game.GameModel.GameState;
 import com.example.game.GameModel.PlayerState;
 import com.example.game.GameModel.PlayerStatus;
 
@@ -35,20 +29,27 @@ public class GameStateManager {
     private final EventBus eventBus;
     private final Vertx vertx;
 
-    private static final int MIN_PLAYERS = 2;
     private static final int MAX_PLAYERS = 10;
-    
-    private GameState gameState = GameState.WAITING;
-    private ScheduledFuture<?> countdownTask;
     
     private final Map<Integer, PlayerState> playerStates = new ConcurrentHashMap<>(); // playerId -> PlayerState
     private int currentLobbyId = -1;
     private int joinOrderCounter = 1;
+    
+    // Référence au MqttService pour publier les mises à jour
+    private com.example.mqtt.MqttService mqttService;
 
     private GameStateManager(Vertx vertx) {
         this.vertx = vertx;
         this.eventBus = vertx.eventBus();
         logger.info("GameStateManager initialized");
+    }
+    
+    /**
+     * Définir le MqttService pour publier les mises à jour
+     */
+    public void setMqttService(com.example.mqtt.MqttService mqttService) {
+        this.mqttService = mqttService;
+        logger.info("🎮 MqttService set in GameStateManager");
     }
 
     public static synchronized GameStateManager getInstance(Vertx vertx) {
@@ -61,7 +62,7 @@ public class GameStateManager {
     /**
      * Create or join session - called when player enters multiplayer lobby
      */
-    public Future<JsonObject> createOrJoinSession(int playerId) {
+    public Future<JsonObject> createOrJoinSession(int playerId, String controllerId) {
         Promise<JsonObject> promise = Promise.promise();
 
         DatabaseClient.getPlayerProfile(playerId)
@@ -79,14 +80,14 @@ public class GameStateManager {
                     createNewLobby()
                         .onSuccess(lobbyId -> {
                             currentLobbyId = lobbyId;
-                            addPlayerToSession(playerId, username, avatarId, promise);
+                            addPlayerToSession(playerId, username, avatarId, controllerId, promise);
                         })
                         .onFailure(error -> {
                             logger.error("Failed to create lobby: {}", error.getMessage());
                             promise.fail("Failed to create session");
                         });
                 } else {
-                    addPlayerToSession(playerId, username, avatarId, promise);
+                    addPlayerToSession(playerId, username, avatarId, controllerId, promise);
                 }
             })
             .onFailure(error -> {
@@ -100,7 +101,7 @@ public class GameStateManager {
     /**
      * Add player to current session
      */
-    private void addPlayerToSession(int playerId, String username, int avatarId, Promise<JsonObject> promise) {
+    private void addPlayerToSession(int playerId, String username, int avatarId, String controllerId, Promise<JsonObject> promise) {
         if (playerStates.containsKey(playerId)) {
             // Player already in session
             promise.complete(getSessionInfo());
@@ -116,8 +117,9 @@ public class GameStateManager {
         DatabaseClient.addPlayerToLobby(currentLobbyId, playerId, joinOrderCounter++)
             .onSuccess(added -> {
                 if (added) {
-                    // Add to local state
-                    PlayerState playerState = new PlayerState(username);
+                    // Add to local state with all required fields
+                    PlayerState playerState = new PlayerState(username, playerId, avatarId, controllerId);
+                    playerState.joinOrder = joinOrderCounter - 1;
                     playerState.status = PlayerStatus.ACTIVE; // Default waiting
                     playerStates.put(playerId, playerState);
 
@@ -128,6 +130,9 @@ public class GameStateManager {
                         .put("playerId", playerId)
                         .put("username", username)
                         .put("avatarId", avatarId));
+
+                    // Publier la mise à jour via MQTT
+                    publishLobbyUpdate();
 
                     promise.complete(getSessionInfo());
                 } else {
@@ -154,7 +159,6 @@ public class GameStateManager {
 
         // Update status
         playerState.status = isReady ? PlayerStatus.ACTIVE : PlayerStatus.ACTIVE; // Using ACTIVE as ready indicator
-        // Note: You might want to add a "ready" field to PlayerState class
 
         String username = playerState.username;
         logger.info("Player {} (ID: {}) status updated to: {}", username, playerId, isReady ? "READY" : "WAITING");
@@ -164,11 +168,6 @@ public class GameStateManager {
             .put("playerId", playerId)
             .put("username", username)
             .put("isReady", isReady));
-
-        // Check if game can start
-        if (isReady && canStartGame()) {
-            startCountdown();
-        }
 
         promise.complete(getSessionInfo());
         return promise.future();
@@ -195,10 +194,8 @@ public class GameStateManager {
                     .put("playerId", playerId)
                     .put("username", removed.username));
 
-                // Cancel countdown if not enough players
-                if (playerStates.size() < MIN_PLAYERS && countdownTask != null) {
-                    cancelCountdown();
-                }
+                // Publier la mise à jour via MQTT
+                publishLobbyUpdate();
 
                 promise.complete(true);
             })
@@ -214,130 +211,60 @@ public class GameStateManager {
      * Get current session information
      */
     public JsonObject getSessionInfo() {
-        JsonArray playersArray = new JsonArray();
+        List<JsonObject> playersList = new ArrayList<>();
         
-        playerStates.forEach((playerId, playerState) -> {
+        for (PlayerState playerState : playerStates.values()) {
             JsonObject playerInfo = new JsonObject()
-                .put("playerId", playerId)
+                .put("playerId", playerState.playerId)
                 .put("username", playerState.username)
+                .put("avatarId", playerState.avatarId)
+                .put("controllerId", playerState.controllerId)
                 .put("status", playerState.status.toString())
+                .put("joinOrder", playerState.joinOrder)
+                .put("totalMoves", playerState.totalMoves)
+                .put("time", playerState.time)
+                .put("round", playerState.round)
                 .put("score", playerState.score);
-            playersArray.add(playerInfo);
-        });
-
-        return new JsonObject()
-            .put("sessionId", currentLobbyId)
-            .put("state", gameState.toString())
+            
+            playersList.add(playerInfo);
+        }
+        
+        JsonObject sessionInfo = new JsonObject()
+            .put("lobbyId", currentLobbyId)
+            .put("players", playersList)
             .put("playerCount", playerStates.size())
-            .put("maxPlayers", MAX_PLAYERS)
-            .put("minPlayers", MIN_PLAYERS)
-            .put("players", playersArray)
-            .put("canStart", canStartGame());
+            .put("maxPlayers", MAX_PLAYERS);
+        
+        return sessionInfo;
     }
-
+    
     /**
-     * Check if game can start
+     * Publier les mises à jour du lobby via MQTT
      */
-    private boolean canStartGame() {
-        int playerCount = playerStates.size();
-        // For simplicity, assume all players in session are ready
-        // You might want to add a ready field to track this properly
-        return playerCount >= MIN_PLAYERS && gameState == GameState.WAITING;
-    }
-
-    /**
-     * Start countdown before game begins
-     */
-    private void startCountdown() {
-        if (countdownTask != null || gameState != GameState.WAITING) {
+    private void publishLobbyUpdate() {
+        if (mqttService == null) {
+            logger.debug("⚠️ MqttService not available for lobby update");
             return;
         }
-
-        gameState = GameState.COUNTDOWN;
-        logger.info("Starting countdown with {} players", playerStates.size());
-
-        final int[] seconds = {10}; // 10 second countdown
-        countdownTask = Executors.newSingleThreadScheduledExecutor().scheduleAtFixedRate(() -> {
-            if (seconds[0] <= 0) {
-                startGame();
-                countdownTask.cancel(false);
-                countdownTask = null;
-            } else {
-                eventBus.publish("session.countdown", new JsonObject()
-                    .put("seconds", seconds[0])
-                    .put("sessionId", currentLobbyId));
-                seconds[0]--;
-            }
-        }, 0, 1, TimeUnit.SECONDS);
-
-        eventBus.publish("session.countdown.started", new JsonObject()
-            .put("sessionId", currentLobbyId)
-            .put("playerCount", playerStates.size()));
-    }
-
-    /**
-     * Cancel countdown
-     */
-    private void cancelCountdown() {
-        if (countdownTask != null) {
-            countdownTask.cancel(false);
-            countdownTask = null;
-            gameState = GameState.WAITING;
+        
+        try {
+            JsonObject sessionInfo = getSessionInfo();
             
-            logger.info("Countdown cancelled - not enough players");
-            eventBus.publish("session.countdown.cancelled", new JsonObject()
-                .put("sessionId", currentLobbyId));
+            // Publier la liste des joueurs
+            JsonObject playerUpdate = new JsonObject()
+                .put("type", "player_list_update")
+                .put("players", sessionInfo.getJsonArray("players"))
+                .put("playerCount", sessionInfo.getInteger("playerCount"))
+                .put("timestamp", System.currentTimeMillis());
+            
+            mqttService.publishMessage("group-53/lobby/players", playerUpdate);
+            
+            logger.debug("📡 Published lobby update: {} players", 
+                sessionInfo.getInteger("playerCount"));
+                
+        } catch (Exception e) {
+            logger.error("❌ Error publishing lobby update: {}", e.getMessage());
         }
-    }
-
-    /**
-     * Start the actual game
-     */
-    private void startGame() {
-        gameState = GameState.PLAYING;
-        
-        logger.info("Game started with {} players in session {}", playerStates.size(), currentLobbyId);
-        
-        eventBus.publish("session.game.started", new JsonObject()
-            .put("sessionId", currentLobbyId)
-            .put("playerCount", playerStates.size())
-            .put("redirectUrl", "http://localhost:81"));
-    }
-
-    /**
-     * Reset session
-     */
-    public void resetSession() {
-        playerStates.clear();
-        gameState = GameState.WAITING;
-        currentLobbyId = -1;
-        joinOrderCounter = 1;
-
-        if (countdownTask != null) {
-            countdownTask.cancel(false);
-            countdownTask = null;
-        }
-
-        logger.info("Session reset");
-        eventBus.publish("session.reset", "Session reset");
-    }
-
-    // ==================== GETTERS ====================
-
-    public GameState getGameState() {
-        return gameState;
-    }
-
-    public int getCurrentLobbyId() {
-        return currentLobbyId;
-    }
-
-    public int getPlayerCount() {
-        return playerStates.size();
-    }
-
-    public boolean hasPlayer(int playerId) {
-        return playerStates.containsKey(playerId);
     }
 
     // ==================== PRIVATE HELPER METHODS ====================

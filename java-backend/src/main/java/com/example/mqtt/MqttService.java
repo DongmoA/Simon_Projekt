@@ -14,6 +14,9 @@ import java.util.List;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.Set;
+import java.util.HashMap;
+import com.example.game.GameStateManager;
+import io.vertx.core.buffer.Buffer;
 
 /**
  * MQTT Service - Intégration avec GameService
@@ -24,17 +27,33 @@ public class MqttService {
     private final PlayerService playerService;
     private final GameService gameService;
     private final MqttClient mqttClient;
+    private final Vertx vertx; // Nouveau: référence à Vertx
     
     private final List<String> registeredControllers = new ArrayList<>();
+    private final Map<String, Long> controllerLastSeen = new HashMap<>(); // Nouveau: timestamp de dernière activité
+    
+    // Nouveau: Timer pour nettoyer les contrôleurs inactifs
+    private final long CONTROLLER_TIMEOUT = 60000; // 60 secondes au lieu de 10
     
    public MqttService(Vertx vertx, MqttClient mqttClient) {
     this.playerService = PlayerService.getInstance();
     this.playerService.setVertx(vertx);
     this.gameService = new GameService();
     this.mqttClient = mqttClient;
+    this.vertx = vertx; // Initialiser vertx
     
     // ✅ AJOUTEZ CETTE LIGNE CRUCIALE :
     this.gameService.setMqttService(this);
+    
+    // Nouveau: Définir le MqttService dans le GameStateManager
+    GameStateManager gameStateManager = GameStateManager.getInstance(vertx);
+    gameStateManager.setMqttService(this);
+    
+    // Nouveau: Démarrer le timer de nettoyage des contrôleurs inactifs
+    startControllerCleanupTimer();
+    
+    // Nouveau: Enregistrer l'EventBus consumer pour les demandes de contrôleurs
+    registerEventBusConsumers();
     
     logger.info("🎮 MqttService initialized with GameService integration");
 }
@@ -58,26 +77,123 @@ public class MqttService {
     /**
      * Handle controller register message
      */
-    public List<String> controllers = new ArrayList<>();
-
     public void handleControllerRegister(String controllerId, boolean register) {
         if (register) {
-            playerService.addControllers(controllerId);
-            controllers.add(controllerId);
-            registeredControllers.add(controllerId);
-            logger.info("🎮 {} has registered", controllerId);
+            // Mettre à jour le timestamp de dernière activité
+            controllerLastSeen.put(controllerId, System.currentTimeMillis());
+            
+            // Ajouter seulement si pas déjà présent
+            if (!registeredControllers.contains(controllerId)) {
+                playerService.addControllers(controllerId);
+                registeredControllers.add(controllerId);
+                logger.info("🎮 {} has registered (Total: {})", controllerId, registeredControllers.size());
+                
+                // Envoyer confirmation d'enregistrement
+                sendRegistrationConfirmation(controllerId, true);
+                
+                // Publier la liste mise à jour des contrôleurs
+                publishControllerListUpdate();
+            } else {
+                // Mettre à jour le timestamp même si déjà enregistré
+                logger.debug("🎮 {} already registered, updating timestamp", controllerId);
+            }
+            
             checkAndStartGame();
-            // Envoyer confirmation d'enregistrement
-            sendRegistrationConfirmation(controllerId, true);
             
         } else {
-            playerService.removeControllers(controllerId);
-            controllers.remove(controllerId);
-            registeredControllers.remove(controllerId);
-            logger.info("{} has logged out", controllerId);
-            
-            sendRegistrationConfirmation(controllerId, false);
+            // Déconnexion explicite - supprimer immédiatement
+            logger.info("🔌 Explicit disconnect received from: {}", controllerId);
+            removeController(controllerId);
         }
+    }
+    
+    /**
+     * Nouveau: Gérer les messages de heartbeat
+     */
+    public void handleControllerHeartbeat(String controllerId) {
+        // Mettre à jour le timestamp de dernière activité
+        controllerLastSeen.put(controllerId, System.currentTimeMillis());
+        logger.debug("💓 Heartbeat received from: {}", controllerId);
+    }
+    
+    /**
+     * Nouveau: Supprimer un contrôleur proprement
+     */
+    private void removeController(String controllerId) {
+        playerService.removeControllers(controllerId);
+        registeredControllers.remove(controllerId);
+        controllerLastSeen.remove(controllerId);
+        
+        logger.info("🔌 {} has disconnected (Total: {})", controllerId, registeredControllers.size());
+        
+        // Envoyer confirmation de déconnexion
+        sendRegistrationConfirmation(controllerId, false);
+        
+        // Publier la liste mise à jour des contrôleurs
+        publishControllerListUpdate();
+    }
+    
+    /**
+     * Nouveau: Timer de nettoyage des contrôleurs inactifs
+     */
+    private void startControllerCleanupTimer() {
+        vertx.setPeriodic(30000, timerId -> { // Vérifier toutes les 30 secondes au lieu de 5
+            long currentTime = System.currentTimeMillis();
+            List<String> inactiveControllers = new ArrayList<>();
+            
+            for (Map.Entry<String, Long> entry : controllerLastSeen.entrySet()) {
+                String controllerId = entry.getKey();
+                long lastSeen = entry.getValue();
+                
+                // Seulement supprimer si vraiment inactif pendant longtemps
+                if (currentTime - lastSeen > CONTROLLER_TIMEOUT) {
+                    inactiveControllers.add(controllerId);
+                    logger.warn("⏰ Controller {} inactive for {} seconds, marking for removal", 
+                        controllerId, (currentTime - lastSeen) / 1000);
+                }
+            }
+            
+            // Supprimer les contrôleurs inactifs
+            for (String controllerId : inactiveControllers) {
+                logger.info("⏰ Removing inactive controller: {}", controllerId);
+                removeController(controllerId);
+            }
+        });
+        
+        logger.info("⏰ Controller cleanup timer started (timeout: {}ms, check every 30s)", CONTROLLER_TIMEOUT);
+    }
+    
+    /**
+     * Nouveau: Enregistrer les EventBus consumers
+     */
+    private void registerEventBusConsumers() {
+        // Consumer pour obtenir la liste des contrôleurs
+        vertx.eventBus().consumer("mqtt.getControllers", message -> {
+            JsonObject response = new JsonObject()
+                .put("controllers", new JsonArray(registeredControllers))
+                .put("count", registeredControllers.size())
+                .put("timestamp", System.currentTimeMillis());
+            
+            message.reply(response);
+            logger.debug("📡 EventBus: Sent controller list ({})", registeredControllers.size());
+        });
+        
+        logger.info("📡 EventBus consumers registered");
+    }
+    
+    /**
+     * Nouveau: Publier la liste mise à jour des contrôleurs
+     */
+    private void publishControllerListUpdate() {
+        JsonObject message = new JsonObject()
+            .put("type", "controller_list_update")
+            .put("controllers", new JsonArray(registeredControllers))
+            .put("count", registeredControllers.size())
+            .put("timestamp", System.currentTimeMillis());
+        
+        publishMessage(MqttTopics.CONNECTION_STATUS, message);
+        
+        logger.info("📡 Published controller list update: {} controllers", registeredControllers.size());
     }
     
     /**
@@ -113,17 +229,17 @@ public class MqttService {
     public void handleGameStart() {
         logger.info("🚀 Game start command received");
         
-        if (controllers.size() < 2) {
-            logger.warn("⚠️ Not enough controllers to start game: {}", controllers.size());
+        if (registeredControllers.size() < 2) {
+            logger.warn("⚠️ Not enough controllers to start game: {}", registeredControllers.size());
             sendGameError("Not enough controllers (minimum 2 required)");
             return;
         }
         
         // Démarrer le jeu via GameService
-        boolean started = gameService.startGame(controllers);
+        boolean started = gameService.startGame(registeredControllers);
         
         if (started) {
-            logger.info("✅ Game started successfully with {} controllers", controllers.size());
+            logger.info("✅ Game started successfully with {} controllers", registeredControllers.size());
             sendGameStatus("PLAYING", registeredControllers);
         } else {
             logger.error("❌ Failed to start game");
@@ -147,13 +263,13 @@ public class MqttService {
     private void checkAndStartGame() {
         if (gameService.getGameState() == GameState.WAITING) {
             logger.info("🚀 Game start command send");
-            if (controllers.size() >= 2) {
+            if (registeredControllers.size() >= 2) {
                 // Auto-démarrage si assez de contrôleurs
-                handleGameStart();
+               // handleGameStart();
             }
         } else {
             logger.info("❌ Game failed with {} controllers, gamestate: {}", 
-                controllers.size(), gameService.getGameState());
+                registeredControllers.size(), gameService.getGameState());
         }
     }
     
@@ -315,38 +431,20 @@ public class MqttService {
     }
     
     /**
-     * Publier un message MQTT - Version avec debug
+     * Publish message to MQTT topic
      */
-    private void publishMessage(String topic, JsonObject message) {
-        logger.info("🔍 Attempting to publish to topic: '{}'", topic);
-        logger.info("🔍 Message content: {}", message.encode());
-        
-        if (mqttClient == null) {
-            logger.error("❌ mqttClient is NULL!");
-            return;
-        }
-        
-        if (!mqttClient.isConnected()) {
-            logger.error("❌ MQTT client not connected!");
-            return;
-        }
-        
-        try {
-            mqttClient.publish(topic, 
-                io.vertx.core.buffer.Buffer.buffer(message.encode()), 
-                MqttQoS.AT_LEAST_ONCE, 
-                false, 
-                false,
-                result -> {
-                    if (result.succeeded()) {
-                        logger.info("✅ Message successfully published to: '{}'", topic);
-                    } else {
-                        logger.error("❌ Failed to publish to '{}': {}", topic, result.cause().getMessage());
-                    }
-                });
-                
-        } catch (Exception e) {
-            logger.error("❌ Exception during publish: {}", e.getMessage());
+    public void publishMessage(String topic, JsonObject message) {
+        if (mqttClient != null && mqttClient.isConnected()) {
+            String payload = message.encode();
+            mqttClient.publish(topic, Buffer.buffer(payload), MqttQoS.AT_LEAST_ONCE, false, false, ar -> {
+                if (ar.succeeded()) {
+                    logger.debug("✅ Published to {}: {}", topic, payload);
+                } else {
+                    logger.error("❌ Failed to publish to {}: {}", topic, ar.cause().getMessage());
+                }
+            });
+        } else {
+            logger.warn("⚠️ MQTT client not connected, cannot publish to {}", topic);
         }
     }
     
@@ -383,5 +481,19 @@ public class MqttService {
     public void notifyGameFinished() {
         sendFinalResults();
         sendGameStatus("FINISHED", List.copyOf(gameService.getActiveControllers()));
+    }
+    
+    /**
+     * Nouveau: Obtenir la liste des contrôleurs enregistrés
+     */
+    public List<String> getRegisteredControllers() {
+        return new ArrayList<>(registeredControllers);
+    }
+    
+    /**
+     * Nouveau: Obtenir le nombre de contrôleurs enregistrés
+     */
+    public int getRegisteredControllersCount() {
+        return registeredControllers.size();
     }
 }

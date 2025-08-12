@@ -95,16 +95,24 @@ function initializeMQTTConnection() {
     
     try {
         const brokerUrl = `ws://${window.__ENV__.MQTT_BROKER_URL}:${window.__ENV__.MQTT_BROKER_PORT}`;
+        console.log(`🔌 Attempting MQTT connection to: ${brokerUrl}`);
         
         mqttClient = mqtt.connect(brokerUrl, {
             username: window.__ENV__.MQTT_USERNAME,
             password: window.__ENV__.MQTT_PASSWORD,
+            clientId: controllerId + '-' + Math.random().toString(36).substring(2, 8),
+            clean: true,
+            reconnectPeriod: 5000,
+            connectTimeout: 10000,
+            keepalive: 60
         });
 
         setupMQTTHandlers();
         console.log('🎮 MQTT connection initiated');
     } catch (error) {
         console.error('❌ MQTT connection failed:', error);
+        // Essayer de se reconnecter après un délai
+        setTimeout(initializeMQTTConnection, 5000);
     }
 }
 
@@ -119,6 +127,9 @@ function setupMQTTHandlers() {
         
         // Subscribe to topics
         subscribeMQTTTopics();
+        
+        // Démarrer le heartbeat
+        startHeartbeat();
     });
 
     mqttClient.on('message', (topic, message) => {
@@ -133,10 +144,68 @@ function setupMQTTHandlers() {
 
     mqttClient.on('close', () => {
         console.log('⚠️ MQTT connection closed');
+        stopHeartbeat();
     });
 
     mqttClient.on('disconnect', () => {
         console.log('🔌 MQTT disconnected');
+        stopHeartbeat();
+    });
+    
+    // Nouveau: Gestion de la fermeture de la fenêtre
+    window.addEventListener('beforeunload', () => {
+        console.log('🔄 Window closing, sending disconnect message');
+        sendDisconnectMessage();
+        
+        // Attendre un peu pour s'assurer que le message est envoyé
+        setTimeout(() => {
+            if (mqttClient && mqttClient.connected) {
+                mqttClient.end();
+            }
+        }, 100);
+    });
+    
+    // Nouveau: Gestion de la perte de focus (optionnel)
+    window.addEventListener('blur', () => {
+        console.log('📱 Window lost focus');
+    });
+    
+    window.addEventListener('focus', () => {
+        console.log('📱 Window gained focus');
+        // Renvoyer un heartbeat quand la fenêtre reprend le focus
+        if (mqttClient && mqttClient.connected) {
+            sendHeartbeat();
+            // Envoyer aussi un register pour s'assurer qu'on est bien enregistré
+            sendRegisterMessage();
+        }
+    });
+    
+    // Nouveau: Gestion de la fermeture de l'onglet/navigateur
+    window.addEventListener('pagehide', () => {
+        console.log('🔄 Page hiding, sending disconnect message');
+        sendDisconnectMessage();
+    });
+    
+    // Nouveau: Gestion de la fermeture de l'onglet/navigateur (alternative)
+    window.addEventListener('unload', () => {
+        console.log('🔄 Page unloading, sending disconnect message');
+        sendDisconnectMessage();
+    });
+    
+    // Nouveau: Gestion de la fermeture via Ctrl+W ou Cmd+W
+    document.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'w') {
+            console.log('🔄 Ctrl+W detected, sending disconnect message');
+            sendDisconnectMessage();
+        }
+    });
+    
+    // Nouveau: Gestion de la fermeture via Alt+F4 (Windows)
+    document.addEventListener('keydown', (e) => {
+        if (e.altKey && e.key === 'F4') {
+            console.log('🔄 Alt+F4 detected, sending disconnect message');
+            sendDisconnectMessage();
+        }
     });
 }
 
@@ -154,6 +223,120 @@ function sendRegisterMessage() {
             console.error('❌ Failed to send register:', error);
         } else {
             console.log(`🎮 Register sent: ${controllerId}`);
+        }
+    });
+}
+
+// Nouveau: Envoyer un message de déconnexion
+function sendDisconnectMessage() {
+    if (!controllerId) {
+        console.log('❌ No controller ID available for disconnect');
+        return;
+    }
+
+    console.log(`🔌 Attempting to send disconnect for: ${controllerId}`);
+
+    // Essayer d'envoyer via MQTT si disponible
+    if (mqttClient && mqttClient.connected) {
+        const topic = mqttConfig.getControllerRegisterTopic(controllerId);
+        const message = JSON.stringify({
+            register: false,
+            controllerId: controllerId,
+            disconnect: true,
+            timestamp: Date.now()
+        });
+
+        // Essayer d'envoyer le message plusieurs fois pour s'assurer qu'il passe
+        const sendDisconnect = () => {
+            mqttClient.publish(topic, message, (error) => {
+                if (error) {
+                    console.error('❌ Failed to send disconnect via MQTT:', error);
+                    // Réessayer une fois
+                    setTimeout(sendDisconnect, 50);
+                } else {
+                    console.log(`🔌 Disconnect sent via MQTT: ${controllerId}`);
+                }
+            });
+        };
+        
+        sendDisconnect();
+    } else {
+        console.log('⚠️ MQTT not available, trying HTTP disconnect');
+        // Fallback: essayer d'envoyer via HTTP
+        sendDisconnectViaHttp();
+    }
+}
+
+// Nouveau: Fallback HTTP pour la déconnexion
+function sendDisconnectViaHttp() {
+    if (!controllerId) return;
+
+    const disconnectData = {
+        controllerId: controllerId,
+        register: false,
+        disconnect: true,
+        timestamp: Date.now()
+    };
+
+    // Essayer d'envoyer via HTTP POST
+    fetch('/api/controller/disconnect', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(disconnectData)
+    })
+    .then(response => {
+        if (response.ok) {
+            console.log(`🔌 Disconnect sent via HTTP: ${controllerId}`);
+        } else {
+            console.error(`❌ HTTP disconnect failed: ${response.status}`);
+        }
+    })
+    .catch(error => {
+        console.error('❌ HTTP disconnect error:', error);
+    });
+}
+
+// Nouveau: Système de heartbeat
+let heartbeatInterval = null;
+
+function startHeartbeat() {
+    if (heartbeatInterval) {
+        clearInterval(heartbeatInterval);
+    }
+    
+    // Envoyer un heartbeat toutes les 2 secondes au lieu de 3
+    heartbeatInterval = setInterval(() => {
+        sendHeartbeat();
+    }, 2000);
+    
+    console.log('💓 Heartbeat started (every 2 seconds)');
+}
+
+function stopHeartbeat() {
+    if (heartbeatInterval) {
+        clearInterval(heartbeatInterval);
+        heartbeatInterval = null;
+        console.log('💓 Heartbeat stopped');
+    }
+}
+
+function sendHeartbeat() {
+    if (!mqttClient || !controllerId || !mqttClient.connected) return;
+
+    const topic = mqttConfig.getControllerRegisterTopic(controllerId);
+    const message = JSON.stringify({
+        heartbeat: true,
+        controllerId: controllerId,
+        timestamp: Date.now()
+    });
+
+    mqttClient.publish(topic, message, (error) => {
+        if (error) {
+            console.error('❌ Failed to send heartbeat:', error);
+        } else {
+            console.log(`💓 Heartbeat sent: ${controllerId}`);
         }
     });
 }
@@ -261,6 +444,8 @@ function setupEventListeners() {
     quarters.forEach(quarter => {
         quarter.addEventListener('mousedown', function() {
             this.classList.add('active');
+            // Envoyer un heartbeat quand l'utilisateur interagit
+            sendActivityHeartbeat();
         });
         
         quarter.addEventListener('mouseup', function() {
@@ -274,6 +459,8 @@ function setupEventListeners() {
         quarter.addEventListener('touchstart', function(e) {
             e.preventDefault();
             this.classList.add('active');
+            // Envoyer un heartbeat quand l'utilisateur interagit
+            sendActivityHeartbeat();
         });
         
         quarter.addEventListener('touchend', function(e) {
@@ -294,9 +481,16 @@ function setupEventListeners() {
     if (readyButton) {
         readyButton.addEventListener('click', function() {
             toggleReadyState();
+            // Envoyer un heartbeat quand l'utilisateur interagit
+            sendActivityHeartbeat();
         });
         console.log('✅ Ready button listener added');
     }
+    
+    // Nouveau: Event listeners pour l'activité utilisateur
+    document.addEventListener('mousemove', sendActivityHeartbeat);
+    document.addEventListener('keydown', sendActivityHeartbeat);
+    document.addEventListener('touchstart', sendActivityHeartbeat);
     
     // Support clavier
     const keyMap = {
@@ -709,3 +903,18 @@ window.testGame = {
 };
 
 console.log('🎮 Controller.js standalone loaded successfully. Use window.testGame for testing.');
+
+// Nouveau: Fonction pour envoyer un heartbeat lors d'activité utilisateur
+let lastActivityHeartbeat = 0;
+const ACTIVITY_HEARTBEAT_THROTTLE = 1000; // 1 seconde entre les heartbeats d'activité
+
+function sendActivityHeartbeat() {
+    const now = Date.now();
+    if (now - lastActivityHeartbeat > ACTIVITY_HEARTBEAT_THROTTLE) {
+        if (mqttClient && mqttClient.connected) {
+            // Envoyer un heartbeat immédiat lors d'activité
+            sendHeartbeat();
+            lastActivityHeartbeat = now;
+        }
+    }
+}

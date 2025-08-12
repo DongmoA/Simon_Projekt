@@ -15,7 +15,7 @@ import io.vertx.mqtt.MqttClientOptions;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.example.game.GameService;
+//import com.example.game.GameService;
 import com.example.game.GameStateManager;
 import com.example.player.PlayerController;
 
@@ -31,7 +31,7 @@ public class HttpServerVerticle extends AbstractVerticle {
     private static final Logger logger = LoggerFactory.getLogger(HttpServerVerticle.class);
 
     private MqttClient mqttClient;
-    private GameService gameService;
+   // private GameService gameService;
     private PlayerController playerController;
     private GameStateManager gameStateManager; // Add GameStateManager
    
@@ -55,7 +55,7 @@ public class HttpServerVerticle extends AbstractVerticle {
      */
     private void initializeComponents() {
         this.eventBus = vertx.eventBus();
-        this.gameService = new GameService();
+        //this.gameService = new GameService();
         this.playerController = new PlayerController(vertx);
         
         this.gameStateManager = GameStateManager.getInstance(vertx); // Add GameStateManager
@@ -129,13 +129,16 @@ public class HttpServerVerticle extends AbstractVerticle {
         router.get("/api/avatars/:avatarId").handler(playerController::handleGetAvatar);
         router.get("/api/avatars").handler(playerController::handleListAvatars);
 
-        // Game session routes
+        // Session management routes
         router.post("/api/session/join").handler(playerController::handleJoinSession);
+        router.get("/api/session/info").handler(playerController::handleSessionInfo);
         router.put("/api/session/ready").handler(playerController::handlePlayerReady);
         router.post("/api/session/leave").handler(playerController::handleLeaveSession);
-        router.get("/api/session/info").handler(playerController::handleSessionInfo);
         router.get("/api/controller/register").handler(playerController::handleGetControllers);
         router.get("/api/controller/ready").handler(playerController::handleReadyControllers);
+        
+        // Nouveau: Endpoint pour les déconnexions de contrôleurs
+        router.post("/api/controller/disconnect").handler(playerController::handleControllerDisconnect);
 
         logger.info("Routes configured - Player management delegated to PlayerController");
     }

@@ -4,7 +4,7 @@ import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.example.database.DatabaseClient;
-import com.example.game.GameService;
+//import com.example.game.GameService;
 import com.example.game.GameStateManager;
 import com.example.http.HttpController;
 import com.example.http.HttpServerVerticle;
@@ -26,7 +26,7 @@ public class MainVerticle extends AbstractVerticle {
         // Instanzen erstellen
         MqttVerticle mqtt = new MqttVerticle();
         HttpServerVerticle http = new HttpServerVerticle();
-        GameService gs = new GameService();
+        //GameService gs = new GameService();
 
         // MQTT Verticle zuerst deployen
         vertx.deployVerticle(mqtt)
@@ -36,17 +36,17 @@ public class MainVerticle extends AbstractVerticle {
                 // Dann HTTP Verticle mit Callback für Setup deployen
                 return vertx.deployVerticle(http);
             })
-            .compose(httpId -> {
+            /* .compose(httpId -> {
                 logger.info("HttpServerVerticle deployed: {}", httpId);
                 
                 // Jetzt die Routen einrichten (nach dem Deployment)
                 setupHttpVerticle(http);
                 
                 // GameService deployen
-                return vertx.deployVerticle(gs);
-            })
+                //return vertx.deployVerticle(gs);
+            })*/
             .onSuccess(gameId -> {
-                logger.info("GameService deployed: {}", gameId);
+                //logger.info("GameService deployed: {}", gameId);
                 logger.info("Alle Verticles und GameStateManager gestartet.");
                 startPromise.complete();
             })
