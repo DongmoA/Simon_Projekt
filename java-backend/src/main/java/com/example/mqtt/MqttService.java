@@ -311,8 +311,8 @@ public class MqttService {
                 .put("finalScore", Math.round(data.getFinalScore()))
                 // ✅ CORRECTION 2 : Temps en secondes avec format "X.XXXs"
                 .put("totalTime", String.format("%.3fs", data.getTotalGameTime() / 1000.0))
-                // ✅ CORRECTION 3 : finalPosition = nombre de moves réussis
-                .put("finalPosition", data.getTotalMoves())
+                // ✅ CORRECTION 3 : finalPosition = vrai ranking (1, 2, 3...)
+                .put("finalPosition", data.getFinalPosition())
                 // ✅ CORRECTION 4 : Indiquer si c'est le gagnant
                 .put("isWinner", data.controllerId.equals(winnerId));
             

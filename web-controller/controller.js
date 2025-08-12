@@ -23,7 +23,12 @@ const gameState = {
     playerStartTime: 0,       // Temps de début du jeu pour ce joueur
     currentRoundStartTime: 0, // Temps de début du round actuel
     totalPlayerTime: 0,       // Temps total cumulé de ce joueur
-    timerInterval: null       // Intervalle pour l'affichage du timer
+    timerInterval: null,      // Intervalle pour l'affichage du timer
+    
+    // ✅ NOUVEAU : Gestion du compte à rebours du timeout
+    timeoutDuration: 0,       // Durée totale du timeout (ms)
+    timeoutStartTime: 0,      // Timestamp de début du timeout
+    countdownInterval: null   // Intervalle pour le compte à rebours
 };
 
 // Configuration MQTT intégrée
@@ -507,8 +512,11 @@ async function playSequenceAndStartInput(sequence, timeout) {
         gameState.currentRoundStartTime = Date.now();
         startPlayerTimer();
         
+        // ✅ NOUVEAU : Démarrer le compte à rebours du timeout
+        startTimeoutCountdown(timeout);
+        
         setInputsEnabled(true);
-        showMessage(`Your turn! You have ${Math.round(timeout/1000)}s`);
+        showMessage(`Your turn! Repeat the sequence.`);
     }, 1000);
 }
 
@@ -523,6 +531,9 @@ function handleInputFeedback(result) {
             showMessage('🎯 Sequence completed!');
             gameState.gameActive = false;
             setInputsEnabled(false);
+            
+            // ✅ NOUVEAU : Arrêter le compte à rebours du timeout
+            stopTimeoutCountdown();
             
             // ✅ NOUVEAU : Incrémenter le score (séquence complétée)
             gameState.completedSequences++;
@@ -551,6 +562,9 @@ function handleElimination(reason, finalScore) {
     gameState.isEliminated = true;
     gameState.gameActive = false;
     gameState.isReady = false;
+    
+    // ✅ NOUVEAU : Arrêter le compte à rebours du timeout
+    stopTimeoutCountdown();
     
     // ✅ NOUVEAU : Arrêter définitivement le chronomètre
     stopPlayerTimer();
@@ -605,6 +619,10 @@ function resetGameState() {
     gameState.currentRoundStartTime = 0;
     gameState.totalPlayerTime = 0;
     stopPlayerTimer();
+    
+    // ✅ NOUVEAU : Arrêter le compte à rebours du timeout
+    stopTimeoutCountdown();
+    
     updateGameDisplay();
     
     setInputsEnabled(false);
@@ -780,6 +798,74 @@ function calculateFinalScore(completedSequences, totalTimeSeconds) {
     return progressionScore + efficiencyBonus;
 }
 
+// ✅ NOUVEAU : Fonctions de gestion du compte à rebours du timeout
+
+function startTimeoutCountdown(timeoutMs) {
+    // Arrêter l'ancien compte à rebours s'il existe
+    stopTimeoutCountdown();
+    
+    gameState.timeoutDuration = timeoutMs;
+    gameState.timeoutStartTime = Date.now();
+    
+    // Afficher le compte à rebours
+    const countdownElement = document.getElementById('timeoutCountdown');
+    if (countdownElement) {
+        countdownElement.style.display = 'block';
+        countdownElement.classList.remove('critical');
+    }
+    
+    // Démarrer l'intervalle de mise à jour
+    gameState.countdownInterval = setInterval(updateTimeoutCountdown, 100);
+    
+    console.log(`⏰ Timeout countdown started: ${timeoutMs}ms`);
+}
+
+function updateTimeoutCountdown() {
+    const now = Date.now();
+    const elapsed = now - gameState.timeoutStartTime;
+    const remaining = Math.max(0, gameState.timeoutDuration - elapsed);
+    const remainingSeconds = Math.ceil(remaining / 1000);
+    
+    const countdownElement = document.getElementById('timeoutCountdown');
+    const countdownValue = document.getElementById('countdownValue');
+    
+    if (countdownValue) {
+        countdownValue.textContent = remainingSeconds;
+    }
+    
+    // État critique (≤ 5 secondes)
+    if (remainingSeconds <= 5 && countdownElement) {
+        countdownElement.classList.add('critical');
+    }
+    
+    // ✅ CORRIGÉ : Arrêter le compte à rebours seulement quand vraiment terminé
+    // Continuer jusqu'à 0 secondes affichées
+    if (remaining <= 0) {
+        console.log(`⏰ Timeout reached! Player should be eliminated`);
+        stopTimeoutCountdown();
+        
+        // ✅ NOUVEAU : Notifier que le timeout est atteint
+        // Le backend gérera l'élimination automatiquement
+        showMessage('⏰ Timeout! You are eliminated.', 'error');
+    }
+}
+
+function stopTimeoutCountdown() {
+    if (gameState.countdownInterval) {
+        clearInterval(gameState.countdownInterval);
+        gameState.countdownInterval = null;
+    }
+    
+    // Cacher le compte à rebours
+    const countdownElement = document.getElementById('timeoutCountdown');
+    if (countdownElement) {
+        countdownElement.style.display = 'none';
+        countdownElement.classList.remove('critical');
+    }
+    
+    console.log(`⏰ Timeout countdown stopped`);
+}
+
 // ✅ NOUVEAU : Mettre à jour tous les affichages (Score, Round, Time)
 function updateGameDisplay() {
     // Calculer le score final en temps réel
@@ -913,6 +999,15 @@ window.testGame = {
     startTimer: () => startPlayerTimer(),
     stopTimer: () => stopPlayerTimer(),
     updatePlayerTime: () => updatePlayerTime(),
+    
+    // ✅ NOUVEAU : Fonctions de test pour le compte à rebours
+    startCountdown: (seconds) => startTimeoutCountdown((seconds || 30) * 1000),
+    stopCountdown: () => stopTimeoutCountdown(),
+    testCountdown: () => {
+        console.log('🧪 Testing timeout countdown...');
+        startTimeoutCountdown(10000); // 10 secondes
+        console.log('Countdown started for 10 seconds - should turn red at 5s');
+    },
     testSequence: (round) => {
         handleSequenceReceived(['GREEN', 'RED'], round || 1, 10000);
     },

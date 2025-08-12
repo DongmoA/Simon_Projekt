@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Simon Controller - Minecraft Arena</title>
     <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P:wght@400&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/controller.css">
+    <link rel="stylesheet" href="./controller.css">
 </head>
 <body>
     <div class="pixel-grid"></div>
@@ -15,6 +15,12 @@
         <div class="controller-header">
             <h1 class="controller-title">Controller</h1>
             <div class="controller-id" id="controllerId">web-abc123</div>
+        </div>
+        
+        <!-- ✅ NOUVEAU : Compte à rebours du timeout -->
+        <div class="timeout-countdown" id="timeoutCountdown" style="display: none;">
+            <div class="countdown-label">TIMEOUT</div>
+            <div class="countdown-value" id="countdownValue">30</div>
         </div>
 
         <!-- Zone d'info de jeu (cachée par défaut) -->
@@ -56,9 +62,9 @@
         <button class="ready-button" id="readyButton">Ready</button>
     </div>
    
-   <script src="/env.js"></script>
+   <script src="./env.js"></script>
    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
-   <script defer src="/controller.js"></script>
+   <script defer src="./controller.js"></script>
 
 </body>
 </html>

@@ -127,10 +127,96 @@ body::before {
     max-width: 600px;
     width: 100%;
     padding: 20px;
+    position: relative;
 }
 
 .controller-header {
     margin-bottom: 40px;
+}
+
+/* ✅ NOUVEAU : Compte à rebours du timeout */
+.timeout-countdown {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    background: linear-gradient(135deg, var(--panel-bg), #3a3a3a);
+    border: 2px solid var(--border-light);
+    border-radius: 12px;
+    padding: 10px 15px;
+    text-align: center;
+    box-shadow: 
+        0 4px 15px rgba(0, 0, 0, 0.3),
+        inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    backdrop-filter: blur(10px);
+    z-index: 100;
+    min-width: 80px;
+    animation: slideInFromTop 0.3s ease-out;
+}
+
+.countdown-label {
+    font-family: var(--font-pixel);
+    font-size: 8px;
+    color: var(--text-secondary);
+    margin-bottom: 5px;
+    letter-spacing: 1px;
+}
+
+.countdown-value {
+    font-family: var(--font-tech);
+    font-size: 24px;
+    font-weight: 900;
+    color: var(--accent-cyan);
+    text-shadow: 
+        0 0 10px currentColor,
+        0 0 20px currentColor,
+        0 0 30px currentColor;
+    transition: all 0.3s ease;
+}
+
+/* ✅ État critique (≤ 5 secondes) */
+.timeout-countdown.critical {
+    border-color: var(--simon-red);
+    background: linear-gradient(135deg, #4a1a1a, #6a2a2a);
+    animation: criticalPulse 1s infinite;
+}
+
+.timeout-countdown.critical .countdown-value {
+    color: var(--simon-red);
+    font-size: 28px;
+}
+
+.timeout-countdown.critical .countdown-label {
+    color: var(--simon-red);
+}
+
+/* ✅ Animation d'apparition */
+@keyframes slideInFromTop {
+    from {
+        opacity: 0;
+        transform: translateY(-20px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* ✅ Animation critique */
+@keyframes criticalPulse {
+    0%, 100% {
+        transform: scale(1);
+        box-shadow: 
+            0 4px 15px rgba(0, 0, 0, 0.3),
+            inset 0 1px 0 rgba(255, 255, 255, 0.1),
+            0 0 20px rgba(255, 51, 51, 0.3);
+    }
+    50% {
+        transform: scale(1.05);
+        box-shadow: 
+            0 6px 20px rgba(0, 0, 0, 0.4),
+            inset 0 1px 0 rgba(255, 255, 255, 0.1),
+            0 0 30px rgba(255, 51, 51, 0.6);
+    }
 }
 
 .controller-title {

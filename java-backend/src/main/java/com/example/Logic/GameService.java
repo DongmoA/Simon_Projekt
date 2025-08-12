@@ -9,6 +9,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.stream.Collectors;
 import java.util.concurrent.locks.Condition;
 import com.example.mqtt.MqttService;
 
@@ -733,15 +734,20 @@ public class GameService {
         
         // Log uniforme des statistiques finales
         logger.info("📊 === FINAL GAME STATISTICS ===");
-        controllers.values().stream()
+        List<ControllerData> sortedControllers = controllers.values().stream()
             .filter(Objects::nonNull)
             .sorted((a, b) -> Integer.compare(b.getFinalScore(), a.getFinalScore()))
-            .forEach(data -> {
-                int finalPosition = calculateFinalPosition(data);
-                logger.info("🥇 {}: Score={}, Sequences={}, Moves={}, Time={:.2f}s, Position={}", 
-                    data.controllerId, data.getFinalScore(), data.getCompletedSequences(), 
-                    data.getTotalMoves(), data.getTotalGameTime() / 1000.0, finalPosition);
-            });
+            .collect(Collectors.toList());
+        
+        // ✅ NOUVEAU : Calculer le vrai ranking (1, 2, 3...)
+        for (int i = 0; i < sortedControllers.size(); i++) {
+            ControllerData data = sortedControllers.get(i);
+            int ranking = i + 1; // Ranking commence à 1
+            data.setFinalPosition(ranking);
+            logger.info("🥇 {}: Score={}, Sequences={}, Moves={}, Time={:.2f}s, Ranking={}", 
+                data.controllerId, data.getFinalScore(), data.getCompletedSequences(), 
+                data.getTotalMoves(), data.getTotalGameTime() / 1000.0, ranking);
+        }
         
         // Trouver le gagnant
         String winner = findWinnerByScore();
@@ -1010,6 +1016,7 @@ public class GameService {
         private long totalGameTime;        // Temps total cumulé de tous les clics réussis
         private int finalScore;            // Score final calculé (séquences + bonus vitesse)
         private int completedSequences;    // ✅ NOUVEAU : Nombre de séquences complétées
+        private int finalPosition;         // ✅ NOUVEAU : Position finale (ranking 1, 2, 3...)
         
         public ControllerData(String controllerId) {
             this.controllerId = controllerId;
@@ -1018,6 +1025,7 @@ public class GameService {
             this.totalGameTime = 0;
             this.finalScore = 0;
             this.completedSequences = 0;
+            this.finalPosition = 0;
         }
         
         public void resetRound() {
@@ -1050,12 +1058,8 @@ public class GameService {
         public long getTotalGameTime() { return totalGameTime; }
         public int getFinalScore() { return finalScore; }
         public int getCompletedSequences() { return completedSequences; }
-        
-        /**
-         * ✅ NOUVEAU : Obtient la position finale (rang) du joueur
-         * C'est le nombre total de clics réussis, différent du score
-         */
-        public int getFinalPosition() { return totalMoves; }
+        public int getFinalPosition() { return finalPosition; }
+        public void setFinalPosition(int position) { this.finalPosition = position; }
     }
     
     /**
