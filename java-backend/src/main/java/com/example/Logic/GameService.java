@@ -6,14 +6,12 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
-
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import com.example.mqtt.MqttService;
 
-
 /**
- * GameService - Implementation simple et efficace du Simon Game multiplayer avec timeout
+ * GameService - Implementation corrigée du Simon Game multiplayer avec timeout
  */
 public class GameService {
     private static final Logger logger = LoggerFactory.getLogger(GameService.class);
@@ -33,16 +31,16 @@ public class GameService {
     private static final int TIMEOUT_PER_COLOR = 5000; // 5 secondes par couleur
     private ScheduledFuture<?> currentTimeoutTask;
 
-    
     // État du jeu
     private GameState gameState;
     private List<Color> currentSequence;
     private int currentRound;
     private int currentTimeout;
-    private int totalRoundsPlayed; // ✅ AJOUT : Sauvegarder le nombre total de rounds joués
+    private int totalRoundsPlayed; // Sauvegarde du nombre total de rounds joués
     
-    // ✅ AJOUT : Protection contre double appel
+    // ✅ AJOUT : Protection contre appels multiples
     private volatile boolean roundInProgress = false;
+    private volatile boolean gameFinishInProgress = false; // ✅ NOUVEAU : Protection finishGame
     
     // Gestion des contrôleurs
     private final Map<String, ControllerData> controllers;
@@ -59,12 +57,13 @@ public class GameService {
         this.currentSequence = new ArrayList<>();
         this.currentRound = 0;
         this.currentTimeout = 0;
-        this.totalRoundsPlayed = 0; // ✅ AJOUT
+        this.totalRoundsPlayed = 0;
         this.controllers = new ConcurrentHashMap<>();
         this.activeControllers = new HashSet<>();
         this.eliminatedControllers = new HashSet<>();
         this.scheduler = Executors.newScheduledThreadPool(1);
         this.roundInProgress = false;
+        this.gameFinishInProgress = false;
         
         logger.info("🎮 GameService initialized");
     }
@@ -83,6 +82,7 @@ public class GameService {
         activeControllers.clear();
         eliminatedControllers.clear();
         roundInProgress = false;
+        gameFinishInProgress = false;
         
         for (String controllerId : controllerIds) {
             controllers.put(controllerId, new ControllerData(controllerId));
@@ -92,7 +92,7 @@ public class GameService {
         // Initialiser le jeu
         gameState = GameState.PLAYING;
         currentRound = 1;
-        totalRoundsPlayed = 0; // ✅ AJOUT : Reset totalRounds
+        totalRoundsPlayed = 0;
         currentSequence.clear();
         
         logger.info("🚀 Game started with {} controllers: {}", controllerIds.size(), controllerIds);
@@ -151,22 +151,21 @@ public class GameService {
     /**
      * Démarre le timeout pour le round actuel
      */
- private void startRoundTimeout() {
-    // Annuler l'ancien timeout s'il existe
-    if (currentTimeoutTask != null && !currentTimeoutTask.isDone()) {
-        currentTimeoutTask.cancel(false);
-    }
-
-    // Programmer le nouveau timeout
-    currentTimeoutTask = scheduler.schedule(() -> {
-        synchronized (this) {
-            handleRoundTimeout();
+    private void startRoundTimeout() {
+        // Annuler l'ancien timeout s'il existe
+        if (currentTimeoutTask != null && !currentTimeoutTask.isDone()) {
+            currentTimeoutTask.cancel(false);
         }
-    }, currentTimeout, TimeUnit.MILLISECONDS);
 
-    logger.info("⏰ Timeout started for round {} - {}ms", currentRound, currentTimeout);
-}
+        // Programmer le nouveau timeout
+        currentTimeoutTask = scheduler.schedule(() -> {
+            synchronized (this) {
+                handleRoundTimeout();
+            }
+        }, currentTimeout, TimeUnit.MILLISECONDS);
 
+        logger.info("⏰ Timeout started for round {} - {}ms", currentRound, currentTimeout);
+    }
     
     /**
      * Gère le timeout du round - élimine les joueurs non complétés
@@ -286,23 +285,25 @@ public class GameService {
     }
     
     /**
-     * ✅ CORRIGÉ : Élimine un contrôleur avec calcul de score amélioré
+     * ✅ CORRIGÉ : Élimine un contrôleur avec préservation des données et calcul de score correct
      */
     private InputResult eliminateController(String controllerId, String reason) {
         ControllerData data = controllers.get(controllerId);
         
-        // ✅ CORRECTION : Calculer le score une seule fois
+        // ✅ CORRECTION : Calculer le score une seule fois et le sauvegarder
         if (data.getFinalScore() == 0.0) {
-            double finalScore = calculateFinalScore(data);
+            int finalScore = calculateFinalScore(data);
             data.setFinalScore(finalScore);
         }
         
+        // ✅ CORRECTION : Retirer des actifs mais GARDER les données dans controllers
         activeControllers.remove(controllerId);
         eliminatedControllers.add(controllerId);
         
+        // ✅ CORRECTION : Log avec formatage correct
         logger.info("❌ Controller {} eliminated in round {} (Moves: {}, Time: {:.2f}s, Score: {}): {}", 
             controllerId, currentRound, data.getTotalMoves(), 
-            data.getTotalGameTime() / 1000.0, (int)data.getFinalScore(), reason);
+            data.getTotalGameTime() / 1000.0, data.getFinalScore(), reason);
         
         // Notifier l'élimination via MQTT
         notifyControllerEliminated(controllerId, reason, data.getFinalScore());
@@ -311,9 +312,9 @@ public class GameService {
     }
     
     /**
-     * ✅ CORRIGÉ : Calcul de score amélioré avec temps adaptatif ET score entier
+     * ✅ CORRIGÉ : Calcul de score avec formatage correct et retour entier
      */
-    private double calculateFinalScore(ControllerData data) {
+    private int calculateFinalScore(ControllerData data) {
         int totalMoves = data.getTotalMoves();
         double totalTimeSeconds = data.getTotalGameTime() / 1000.0;
         
@@ -327,31 +328,32 @@ public class GameService {
         // Plus rapide que la référence = bonus, plus lent = malus
         double timeScore = Math.max(0, (referenceTime - totalTimeSeconds) / referenceTime) * 0.1 * totalMoves;
         
-        // ✅ CORRECTION : Arrondir à l'entier
-        double finalScore = Math.round(moveScore + timeScore);
+        // ✅ CORRECTION : Retourner un entier directement
+        int finalScore = (int) Math.round(moveScore + timeScore);
         
         logger.debug("📊 Score calculation for {}: moves={} ({:.2f}), time={:.2f}s vs ref={:.2f}s ({:.2f}), final={}", 
-            data.controllerId, totalMoves, moveScore, totalTimeSeconds, referenceTime, timeScore, (int)finalScore);
+            data.controllerId, totalMoves, moveScore, totalTimeSeconds, referenceTime, timeScore, finalScore);
         
         return finalScore;
     }
     
     /**
-     * Traite le résultat de l'input
+     * ✅ CORRIGÉ : Traite le résultat sans appels multiples
      */
     private void processInputResult(String controllerId, InputResult result) {
         // Envoyer feedback au contrôleur
         notifyInputFeedback(controllerId, result);
         
-        // Vérifier si le round est terminé
-        if (isRoundComplete()) {
+        // ✅ CORRECTION : Vérifier conditions de fin AVANT d'appeler finishRound/Game
+        boolean roundComplete = isRoundComplete();
+        boolean gameOver = activeControllers.size() <= 0;
+        
+        if (gameOver) {
+            finishGame();
+        } else if (roundComplete) {
             finishRound();
         }
-        
-        // ✅ MODIFICATION : Vérifier fin de jeu seulement si plus personne n'est actif
-        if (activeControllers.size() <= 0) {
-            finishGame();
-        }
+        // Ne pas appeler handleGameStateChange() pour éviter les doublons
     }
     
     /**
@@ -367,53 +369,53 @@ public class GameService {
      * Finalise le round actuel
      */
     private void finishRound() {
-    if (!roundInProgress) {
-        return; // Protection contre double exécution
+        if (!roundInProgress) {
+            return; // Protection contre double exécution
+        }
+
+        // ✅ Annuler le timeout prévu pour ce round
+        if (currentTimeoutTask != null && !currentTimeoutTask.isDone()) {
+            currentTimeoutTask.cancel(false);
+            logger.debug("⏹ Timeout cancelled for round {}", currentRound);
+        }
+
+        logger.info("🏁 Round {} completed", currentRound);
+
+        // Calcul des résultats...
+        List<String> survivors = new ArrayList<>(activeControllers);
+        notifyRoundResults(currentRound, survivors);
+
+        if (activeControllers.size() >= 1) {
+            currentRound++;
+            totalRoundsPlayed = currentRound - 1; // Sauvegarder rounds completed
+            roundInProgress = false;
+
+            logger.info("🔄 Continuing to round {} with {} remaining players: {}",
+                currentRound, activeControllers.size(), activeControllers);
+
+            scheduler.schedule(() -> {
+                synchronized (this) {
+                    sendSequence();
+                }
+            }, 3, TimeUnit.SECONDS);
+        } else {
+            totalRoundsPlayed = currentRound; // Sauvegarder avant finishGame
+            finishGame();
+        }
     }
-
-    // ✅ Annuler le timeout prévu pour ce round
-    if (currentTimeoutTask != null && !currentTimeoutTask.isDone()) {
-        currentTimeoutTask.cancel(false);
-        logger.debug("⏹ Timeout cancelled for round {}", currentRound);
-    }
-
-    logger.info("🏁 Round {} completed", currentRound);
-
-    // Calcul des résultats...
-    List<String> survivors = new ArrayList<>(activeControllers);
-    notifyRoundResults(currentRound, survivors);
-
-    if (activeControllers.size() >= 1) {
-        currentRound++;
-        totalRoundsPlayed = currentRound - 1; // ✅ AJOUT : Sauvegarder rounds completed
-        roundInProgress = false;
-
-        logger.info("🔄 Continuing to round {} with {} remaining players: {}",
-            currentRound, activeControllers.size(), activeControllers);
-
-        scheduler.schedule(() -> {
-            synchronized (this) {
-                sendSequence();
-            }
-        }, 3, TimeUnit.SECONDS);
-    } else {
-        totalRoundsPlayed = currentRound; // ✅ AJOUT : Sauvegarder avant finishGame
-        finishGame();
-    }
-}
 
     /**
-     * ✅ CORRIGÉ : Trouve le gagnant avec le meilleur score
+     * ✅ NOUVEAU : Trouve le gagnant avec le meilleur score
      */
     private String findWinnerByScore() {
         String winner = null;
-        double bestScore = -1.0;
+        int bestScore = -1;
         
         // Parcourir tous les contrôleurs (actifs et éliminés) pour trouver le meilleur score
         for (ControllerData data : controllers.values()) {
-            // ✅ CORRECTION : S'assurer que le score final est calculé pour tous
-            if (data.getFinalScore() == 0.0) {
-                double finalScore = calculateFinalScore(data);
+            // S'assurer que le score final est calculé
+            if (data.getFinalScore() == 0 && data.getTotalMoves() > 0) {
+                int finalScore = calculateFinalScore(data);
                 data.setFinalScore(finalScore);
             }
             
@@ -427,9 +429,17 @@ public class GameService {
     }
     
     /**
-     * ✅ CORRIGÉ : Termine le jeu avec calcul des scores AVANT notification
+     * ✅ CORRIGÉ : Termine le jeu avec protection contre appels multiples
      */
     private void finishGame() {
+        // ✅ PROTECTION : Éviter les appels multiples
+        if (gameFinishInProgress) {
+            logger.debug("⚠️ finishGame() already in progress, skipping");
+            return;
+        }
+        
+        gameFinishInProgress = true;
+        
         // ✅ CORRECTION 1 : Sauvegarder totalRounds AVANT de changer l'état
         if (totalRoundsPlayed == 0) {
             totalRoundsPlayed = Math.max(1, currentRound); // Au moins 1 si le jeu a commencé
@@ -438,34 +448,34 @@ public class GameService {
         gameState = GameState.FINISHED;
         roundInProgress = false;
         
-        // ✅ CORRECTION 2 : Calculer les scores finaux pour TOUS les contrôleurs AVANT notification
+        // ✅ CORRECTION 2 : Calculer les scores finaux pour TOUS les contrôleurs une seule fois
         for (ControllerData data : controllers.values()) {
-            if (data.getFinalScore() == 0.0 || data.getTotalMoves() > 0) {
-                // Recalculer le score même s'il existe, pour s'assurer qu'il est correct
-                double finalScore = calculateFinalScore(data);
+            if (data.getFinalScore() == 0 && data.getTotalMoves() > 0) {
+                // Recalculer le score seulement si nécessaire
+                int finalScore = calculateFinalScore(data);
                 data.setFinalScore(finalScore);
             }
         }
         
-        // ✅ CORRECTION 3 : Log uniforme des statistiques finales avec scores entiers
+        // ✅ CORRECTION 3 : Log uniforme des statistiques finales avec formatage correct
         logger.info("📊 === FINAL GAME STATISTICS ===");
         controllers.values().stream()
-            .sorted((a, b) -> Double.compare(b.getFinalScore(), a.getFinalScore()))
+            .sorted((a, b) -> Integer.compare(b.getFinalScore(), a.getFinalScore()))
             .forEach(data -> logger.info("🥇 {}: Score={}, Moves={}, Time={:.2f}s", 
-                data.controllerId, (int)data.getFinalScore(), data.getTotalMoves(), 
+                data.controllerId, data.getFinalScore(), data.getTotalMoves(), 
                 data.getTotalGameTime() / 1000.0));
         
         // Trouver le gagnant
         String winner = findWinnerByScore();
         
         if (winner != null) {
-            int winnerScore = (int)controllers.get(winner).getFinalScore();
+            int winnerScore = controllers.get(winner).getFinalScore();
             logger.info("🏆 WINNER: {} with score {}!", winner, winnerScore);
         } else {
             logger.info("🏆 Game finished with no winner");
         }
         
-        // ✅ CORRECTION 4 : Notifier la fin de jeu APRÈS calcul des scores
+        // ✅ CORRECTION 4 : Notifier la fin de jeu APRÈS calcul des scores et UNE SEULE FOIS
         notifyGameFinished();
         
         // Reset complet du jeu après notification
@@ -476,15 +486,12 @@ public class GameService {
      * Reset complet après fin de jeu
      */
     private void resetGameAfterFinish() {
-        // Arrêter tous les schedulers en cours
-        // (les timeouts en cours sont automatiquement annulés car gameState != PLAYING)
-        
-        // ✅ CORRECTION : Reset état mais garder totalRoundsPlayed pour les getters
+        // Reset état
         currentSequence.clear();
         currentRound = 0;
         currentTimeout = 0;
         roundInProgress = false;
-        // NE PAS reset totalRoundsPlayed ici pour que MqttService puisse l'utiliser
+        gameFinishInProgress = false; // ✅ Reset le flag
         
         // Garder les controllers avec leurs stats finales pour affichage
         // mais vider les listes actives
@@ -502,8 +509,9 @@ public class GameService {
         currentSequence.clear();
         currentRound = 0;
         currentTimeout = 0;
-        totalRoundsPlayed = 0; // ✅ AJOUT : Reset aussi totalRounds
+        totalRoundsPlayed = 0;
         roundInProgress = false;
+        gameFinishInProgress = false;
         controllers.clear();
         activeControllers.clear();
         eliminatedControllers.clear();
@@ -514,40 +522,41 @@ public class GameService {
     // Getters
     public GameState getGameState() { return gameState; }
     public int getCurrentRound() { return currentRound; }
-    public int getTotalRoundsPlayed() { return totalRoundsPlayed; } // ✅ AJOUT : Getter pour totalRounds
+    public int getTotalRoundsPlayed() { return totalRoundsPlayed; }
     public List<Color> getCurrentSequence() { return new ArrayList<>(currentSequence); }
     public Set<String> getActiveControllers() { return new HashSet<>(activeControllers); }
     public Set<String> getEliminatedControllers() { return new HashSet<>(eliminatedControllers); }
     public Map<String, ControllerData> getAllControllers() { return new HashMap<>(controllers); }
     public int getCurrentTimeout() { return currentTimeout; }
     
-   // Méthodes de notification (connectées avec MQTT)
-private MqttService mqttService; // Injection MQTT
+    // Méthodes de notification (connectées avec MQTT)
+    private MqttService mqttService; // Injection MQTT
 
-public void setMqttService(MqttService mqttService) {
-    this.mqttService = mqttService;
-}
-   private void notifySequenceToControllers(List<Color> sequence, Set<String> controllers, int timeout) {
-    // ✅ AJOUTEZ CE LOG POUR VÉRIFIER :
-    logger.info("🔍 mqttService injection status: {}", mqttService != null ? "SUCCESS" : "NULL - PROBLEM!");
-    
-    if (mqttService != null) {
-        mqttService.notifySequenceToControllers(sequence, controllers, timeout);
-    } else {
-        logger.error("❌ mqttService is NULL! Sequence will not be sent via MQTT!");
-        logger.info("📡 Sending sequence to controllers: {} (timeout: {}ms)", controllers, timeout);
+    public void setMqttService(MqttService mqttService) {
+        this.mqttService = mqttService;
     }
-}
+    
+    private void notifySequenceToControllers(List<Color> sequence, Set<String> controllers, int timeout) {
+        logger.debug("🔍 mqttService injection status: {}", mqttService != null ? "SUCCESS" : "NULL");
+        
+        if (mqttService != null) {
+            mqttService.notifySequenceToControllers(sequence, controllers, timeout);
+        } else {
+            logger.error("❌ mqttService is NULL! Sequence will not be sent via MQTT!");
+            logger.info("📡 Sending sequence to controllers: {} (timeout: {}ms)", controllers, timeout);
+        }
+    }
+    
     private void notifyInputFeedback(String controllerId, InputResult result) {
         logger.info("📡 Feedback to {}: {}", controllerId, result);
         // Feedback géré directement dans MqttService.handleControllerInput()
     }
     
-    private void notifyControllerEliminated(String controllerId, String reason, double finalScore) {
+    private void notifyControllerEliminated(String controllerId, String reason, int finalScore) {
         if (mqttService != null) {
             mqttService.notifyControllerEliminated(controllerId, reason, finalScore);
         } else {
-            logger.info("📡 Controller {} eliminated: {} (Score: {})", controllerId, reason, (int)finalScore);
+            logger.info("📡 Controller {} eliminated: {} (Score: {})", controllerId, reason, finalScore);
         }
     }
     
@@ -581,14 +590,14 @@ public void setMqttService(MqttService mqttService) {
         private int currentPosition;        // Position actuelle dans la séquence du round
         private int totalMoves;            // Nombre total de clics réussis dans tout le jeu
         private long totalGameTime;        // Temps total cumulé de tous les clics
-        private double finalScore;         // Score final calculé
+        private int finalScore;            // ✅ CORRECTION : Score final entier
         
         public ControllerData(String controllerId) {
             this.controllerId = controllerId;
             this.currentPosition = 0;
             this.totalMoves = 0;
             this.totalGameTime = 0;
-            this.finalScore = 0.0;
+            this.finalScore = 0;
         }
         
         public void resetRound() {
@@ -606,7 +615,7 @@ public void setMqttService(MqttService mqttService) {
             this.totalGameTime += executionTime; // Additionner le temps de ce clic
         }
         
-        public void setFinalScore(double score) {
+        public void setFinalScore(int score) { // ✅ CORRECTION : Paramètre entier
             this.finalScore = score;
         }
         
@@ -614,7 +623,7 @@ public void setMqttService(MqttService mqttService) {
         public int getCurrentPosition() { return currentPosition; }
         public int getTotalMoves() { return totalMoves; }
         public long getTotalGameTime() { return totalGameTime; }
-        public double getFinalScore() { return finalScore; }
+        public int getFinalScore() { return finalScore; } // ✅ CORRECTION : Retour entier
     }
     
     /**

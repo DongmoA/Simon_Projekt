@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🕹️ SIMON ARCADE LOBBY</title>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/frontend/lobby/lobby.css">
+</head>
+<body>
+    <div class="pixel-grid"></div>
+    <div class="particles-container" id="particlesContainer"></div>
+
+    <div class="lobby-container">
+        <div class="lobby-header">
+            <div class="lobby-title">
+                <h1 class="main-title">🕹️ SIMON ARCADE</h1>
+                <div class="subtitle">Gaming Lobby</div>
+                <div class="lobby-status" id="lobbyStatus">
+                    <span class="status-indicator waiting-status">
+                        <span class="status-dot"></span>
+                        Waiting for Players
+                    </span>
+                </div>
+            </div>
+            
+            <div class="lobby-controls">
+                <button class="control-btn refresh-btn" id="refreshBtn">
+                    🔄 Refresh
+                </button>
+                <button class="control-btn start-btn" id="startGameBtn">
+                    ▶️ Start Game
+                </button>
+                <button class="control-btn back-btn" id="backBtn">
+                    ⬅️ Back to Login
+                </button>
+            </div>
+        </div>
+
+        <div class="players-section">
+            <div class="section-header">
+                <h2 class="section-title">🎮 CONNECTED PLAYERS</h2>
+                <div class="player-count">
+                    <span id="playerCount">0</span> / 8 Players
+                </div>
+            </div>
+
+            <div class="table-container">
+                <table class="players-table" id="playersTable">
+                    <thead>
+                        <tr>
+                            <th>Player</th>
+                            <th>Controller ID</th>
+                            <th>Total Moves</th>
+                            <th>Time</th>
+                            <th>Round</th>
+                            <th>Score</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="playersTableBody">
+                        <!-- Players will be added dynamically -->
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="empty-lobby" id="emptyLobby">
+                <div class="empty-icon">🎮</div>
+                <div class="empty-text">No players connected</div>
+                <div class="empty-subtext">Waiting for controllers to join...</div>
+            </div>
+        </div>
+
+        <div class="highscore-section">
+            <button class="highscore-btn" id="highscoreBtn">
+                🏆 HIGH SCORE
+            </button>
+        </div>
+    </div>
+
+    <!-- High Score Popup -->
+    <div class="highscore-popup" id="highscorePopup">
+        <div class="popup-overlay" id="popupOverlay"></div>
+        <div class="popup-content">
+            <div class="popup-header">
+                <h2 class="popup-title">🏆 HIGH SCORE LEADERBOARD</h2>
+                <button class="close-btn" id="closePopupBtn">✕</button>
+            </div>
+            
+            <div class="leaderboard-container">
+                <table class="leaderboard-table">
+                    <thead>
+                        <tr>
+                            <th>Rank</th>
+                            <th>Player</th>
+                            <th>Score</th>
+                            <th>Round</th>
+                            <th>Time</th>
+                        </tr>
+                    </thead>
+                    <tbody id="leaderboardBody">
+                        <!-- Leaderboard entries will be added dynamically -->
+                    </tbody>
+                </table>
+            </div>
+            
+            <div class="popup-footer">
+                <button class="clear-scores-btn" id="clearScoresBtn">
+                    🗑️ Clear All Scores
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Edit Player Popup -->
+    <div class="edit-player-popup" id="editPlayerPopup">
+        <div class="popup-overlay" id="editPopupOverlay"></div>
+        <div class="popup-content edit-popup-content">
+            <div class="popup-header">
+                <h2 class="popup-title">✏️ EDIT PLAYER</h2>
+                <button class="close-btn" id="closeEditPopupBtn">✕</button>
+            </div>
+            
+            <div class="edit-player-container">
+                <div class="edit-avatar-section">
+                    <h3 class="edit-section-title">Avatar</h3>
+                    <div class="avatar-selection" id="avatarSelection">
+                        <!-- Avatar options will be generated -->
+                    </div>
+                </div>
+                
+                <div class="edit-name-section">
+                    <h3 class="edit-section-title">Player Name</h3>
+                    <input type="text" id="editPlayerName" class="edit-name-input" maxlength="20" placeholder="Enter player name">
+                </div>
+            </div>
+            
+            <div class="popup-footer">
+                <button class="cancel-btn" id="cancelEditBtn">Cancel</button>
+                <button class="save-btn" id="saveEditBtn">Save Changes</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/frontend/lobby/lobby.js"></script>
+</body>
+</html>

@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🕹️ SIMON ARCADE LOGIN</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="pixel-grid"></div>
+    <div class="particles-container" id="particlesContainer"></div>
+
+    <div class="game-container">
+        <div class="game-header">
+            <div class="logo-container">
+                <div class="simon-board">
+                    <div class="simon-quarter red-quarter">
+                        <div class="quarter-inner">
+                            <div class="quarter-number">1</div>
+                        </div>
+                    </div>
+                    <div class="simon-quarter green-quarter">
+                        <div class="quarter-inner">
+                            <div class="quarter-number">2</div>
+                        </div>
+                    </div>
+                    <div class="simon-quarter blue-quarter">
+                        <div class="quarter-inner">
+                            <div class="quarter-number">3</div>
+                        </div>
+                    </div>
+                    <div class="simon-quarter yellow-quarter">
+                        <div class="quarter-inner">
+                            <div class="quarter-number">4</div>
+                        </div>
+                    </div>
+                    
+                    <div class="simon-center">
+                        <div class="center-button">
+                            <div class="start-text">START</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="game-title">
+                    <div class="title-shadow">SIMON ARCADE</div>
+                    <div class="title-main">SIMON ARCADE</div>
+                </div>
+                <div class="game-subtitle">Gaming Login Portal</div>
+            </div>
+        </div>
+
+        <div class="login-panel">
+            <div class="panel-header">
+                <h2 class="panel-title">🎮 PLAYER LOGIN</h2>
+                <div class="panel-decoration">
+                    <div class="deco-line"></div>
+                    <div class="deco-pixel"></div>
+                    <div class="deco-line"></div>
+                </div>
+            </div>
+
+            <div class="error-display" id="errorDisplay">
+                <span class="error-icon">⚠️</span>
+                <span id="errorMessage">Connection Error</span>
+            </div>
+
+            <form id="loginForm">
+                <div class="input-block">
+                    <label class="input-label" for="username">USERNAME</label>
+                    <div class="input-container">
+                        <input type="text" id="username" class="game-input" placeholder="Enter your username" required>
+                        <div class="input-border"></div>
+                    </div>
+                </div>
+
+                <div class="input-block">
+                    <label class="input-label" for="password">PASSWORD</label>
+                    <div class="input-container">
+                        <input type="password" id="password" class="game-input" placeholder="Enter your password" required>
+                        <button type="button" class="password-eye" id="passwordToggle">
+                            👁️
+                        </button>
+                        <div class="input-border"></div>
+                    </div>
+                </div>
+
+                <div class="controller-section">
+                    <div class="controller-header">
+                        <label class="controller-label" for="controllerSelect">CONTROLLER</label>
+                        <button type="button" class="new-controller-btn" id="newControllerBtn">
+                            ➕ New Controller
+                        </button>
+                    </div>
+                    
+                    <select id="controllerSelect" class="controller-select">
+                        <option value="" class="controller-option" disabled selected>Select a controller...</option>
+                    </select>
+                    
+                    <div class="controller-status" id="controllerStatus">
+                        <div class="controller-indicator" id="controllerIndicator"></div>
+                        <span id="controllerStatusText">No controllers detected</span>
+                    </div>
+                </div>
+
+                <div class="options-row">
+                    <label class="checkbox-container">
+                        <input type="checkbox" id="rememberMe">
+                        <div class="checkbox-custom">
+                            <div class="checkbox-inner">✓</div>
+                        </div>
+                        Remember me
+                    </label>
+                </div>
+
+                <button type="submit" class="game-button" id="loginButton">
+                    <div class="btn-bg"></div>
+                    <div class="btn-content">
+                        <div class="btn-text">ENTER GAME</div>
+                        <div class="btn-loader">
+                            <div class="loader-pixel"></div>
+                            <div class="loader-pixel"></div>
+                            <div class="loader-pixel"></div>
+                        </div>
+                    </div>
+                </button>
+            </form>
+
+            <div class="panel-footer">
+                <p class="register-prompt">
+                    Don't have an account? 
+                    <a href="#" class="register-link">Create account</a>
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/script.js"></script>
+</body>
+</html>
