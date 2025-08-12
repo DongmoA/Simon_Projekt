@@ -145,11 +145,14 @@ public class DatabaseClient {
             .onSuccess(rows -> {
                 if (rows.size() > 0) {
                     Row row = rows.iterator().next();
+                    Integer avatarIdObj = row.getInteger("avatar");
+                    int avatarId = (avatarIdObj != null) ? avatarIdObj : 1;
+                    
                     JsonObject player = new JsonObject()
                         .put("playerId", row.getInteger("PID"))
                         .put("username", row.getString("username"))
-                        .put("avatar", row.getInteger("avatar"))
-                        .put("avatarUrl", "/api/avatars/" + row.getInteger("avatar"));
+                        .put("avatar", avatarId)
+                        .put("avatarUrl", "/api/avatars/" + avatarId);
                     
                     promise.complete(player);
                     logger.info("Player profile retrieved for ID: {}", playerId);
@@ -322,11 +325,14 @@ public class DatabaseClient {
             .onSuccess(rows -> {
                 if (rows.size() > 0) {
                     Row row = rows.iterator().next();
+                    Integer avatarIdObj = row.getInteger("avatar");
+                    int avatarId = (avatarIdObj != null) ? avatarIdObj : 1;
+                    
                     JsonObject player = new JsonObject()
                         .put("playerId", row.getInteger("PID"))  // Important: playerId
                         .put("username", row.getString("username"))
-                        .put("avatar", row.getInteger("avatar"))
-                        .put("avatarUrl", "/api/avatars/" + row.getInteger("avatar"));
+                        .put("avatar", avatarId)
+                        .put("avatarUrl", "/api/avatars/" + avatarId);
                     
                     promise.complete(player);
                     logger.info("Player profile retrieved by username: {}", username);

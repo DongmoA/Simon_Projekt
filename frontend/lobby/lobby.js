@@ -35,6 +35,9 @@ document.addEventListener('DOMContentLoaded', function() {
     initializeMQTTConnection(); // Nouveau: initialiser MQTT
     loadPlayersFromServer(); // Nouveau: charger les joueurs depuis le serveur
     
+    // Démarrer le polling périodique
+    startPeriodicPolling();
+    
     setTimeout(() => {
         document.body.classList.add('loaded');
     }, 100);
@@ -177,15 +180,22 @@ async function loadPlayersFromServer() {
             const data = await response.json();
             
             if (data.success && data.session && data.session.players) {
-                players = data.session.players.map(player => ({
-                    ...player,
-                    avatar: avatarOptions.find(av => av.id === player.avatarId) || avatarOptions[0]
-                }));
+                players = data.session.players.map(player => {
+                    // Mapper l'avatarId numérique vers un avatar
+                    const avatarIndex = (player.avatarId - 1) % avatarOptions.length;
+                    const avatar = avatarOptions[avatarIndex];
+                    
+                    return {
+                        ...player,
+                        name: player.username, // Le backend envoie 'username', pas 'name'
+                        avatar: avatar
+                    };
+                });
                 
                 updatePlayersDisplay();
                 updateLobbyStatus();
                 
-                console.log(`📡 Loaded ${players.length} players from server`);
+                console.log(`📡 Loaded ${players.length} players from server:`, players);
             }
         } else {
             console.warn('Failed to load players from server:', response.status);
@@ -193,6 +203,17 @@ async function loadPlayersFromServer() {
     } catch (error) {
         console.error('Error loading players from server:', error);
     }
+}
+
+// ==================== POLLING PÉRIODIQUE ====================
+
+function startPeriodicPolling() {
+    // Polling toutes les 2 secondes pour récupérer les mises à jour du lobby
+    setInterval(() => {
+        loadPlayersFromServer();
+    }, 2000);
+    
+    console.log('📡 Started periodic polling for lobby updates');
 }
 
 function showNotification(message, type = 'info') {
@@ -328,20 +349,23 @@ function createPlayerRow(player) {
     const statusClass = getStatusClass(player.status);
     const statusText = getStatusText(player.status);
     
+    // Utiliser le bon nom de propriété (name ou username)
+    const playerName = player.name || player.username || 'Unknown Player';
+    
     row.innerHTML = `
         <td>
             <div class="player-profile">
                 <div class="player-avatar ${player.avatar.class}">
                     ${player.avatar.emoji}
                 </div>
-                <span class="player-name">${player.name}</span>
+                <span class="player-name">${playerName}</span>
             </div>
         </td>
-        <td><span class="controller-id">${player.controllerId}</span></td>
-        <td>${player.totalMoves}</td>
-        <td>${player.time}</td>
-        <td>${player.round}</td>
-        <td>${player.score}</td>
+        <td><span class="controller-id">${player.controllerId || 'N/A'}</span></td>
+        <td>${player.totalMoves || 0}</td>
+        <td>${player.time || '00:00'}</td>
+        <td>${player.round || 0}</td>
+        <td>${player.score || 0}</td>
         <td>
             <span class="status-indicator ${statusClass}">
                 <span class="status-dot"></span>
@@ -353,7 +377,7 @@ function createPlayerRow(player) {
                 <button class="action-btn edit-btn" onclick="editPlayer('${player.controllerId}')">
                     ✏️
                 </button>
-                <button class="action-btn kick-btn" onclick="kickPlayer('${player.controllerId}', '${player.name}')">
+                <button class="action-btn kick-btn" onclick="kickPlayer('${player.controllerId}', '${playerName}')">
                     🗑️
                 </button>
             </div>
@@ -364,18 +388,24 @@ function createPlayerRow(player) {
 }
 
 function getStatusClass(status) {
-    switch (status) {
+    switch (status?.toLowerCase()) {
         case 'ready': return 'status-ready';
         case 'waiting': return 'status-waiting';
+        case 'active': return 'status-active';
+        case 'eliminated': return 'status-eliminated';
+        case 'winner': return 'status-winner';
         case 'offline': return 'status-offline';
         default: return 'status-waiting';
     }
 }
 
 function getStatusText(status) {
-    switch (status) {
+    switch (status?.toLowerCase()) {
         case 'ready': return 'Ready';
         case 'waiting': return 'Waiting';
+        case 'active': return 'Active';
+        case 'eliminated': return 'Eliminated';
+        case 'winner': return 'Winner!';
         case 'offline': return 'Offline';
         default: return 'Unknown';
     }

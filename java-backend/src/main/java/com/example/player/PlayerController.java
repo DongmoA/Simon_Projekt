@@ -447,4 +447,8 @@ public class PlayerController {
    public void handleControllerDisconnect(RoutingContext ctx) {
     playerService.handleControllerDisconnect(ctx);
    }
+
+   public void handleCheckControllerAvailability(RoutingContext ctx) {
+    playerService.handleCheckControllerAvailability(ctx);
+   }
 }

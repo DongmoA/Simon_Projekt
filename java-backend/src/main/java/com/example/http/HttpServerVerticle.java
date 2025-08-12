@@ -136,6 +136,7 @@ public class HttpServerVerticle extends AbstractVerticle {
         router.post("/api/session/leave").handler(playerController::handleLeaveSession);
         router.get("/api/controller/register").handler(playerController::handleGetControllers);
         router.get("/api/controller/ready").handler(playerController::handleReadyControllers);
+        router.get("/api/controller/check/:controllerId").handler(playerController::handleCheckControllerAvailability);
         
         // Nouveau: Endpoint pour les déconnexions de contrôleurs
         router.post("/api/controller/disconnect").handler(playerController::handleControllerDisconnect);

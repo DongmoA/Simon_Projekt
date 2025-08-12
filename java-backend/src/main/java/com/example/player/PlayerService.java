@@ -29,8 +29,6 @@ public class PlayerService {
 
     private PlayerService() {
         logger.info("PlayerService initialized");
-        this.gameStateManager = GameStateManager.getInstance(vertx);
-        
     }
 
     public static synchronized PlayerService getInstance() {
@@ -42,6 +40,8 @@ public class PlayerService {
 
     public void setVertx(Vertx vertx) {
         this.vertx = vertx;
+        // Initialiser GameStateManager après avoir défini vertx
+        this.gameStateManager = GameStateManager.getInstance(vertx);
     }
 
     // ==================== USER AUTHENTICATION ====================
@@ -79,10 +79,13 @@ public class PlayerService {
                         .map(profile -> {
                             if (profile != null) {
                                 // Return essential login data
+                                Integer avatarIdObj = profile.getInteger("avatar");
+                                int avatarId = (avatarIdObj != null) ? avatarIdObj : 1;
+                                
                                 return new JsonObject()
                                     .put("playerId", profile.getInteger("playerId"))
                                     .put("username", username)
-                                    .put("avatarId", profile.getInteger("avatar", 1));
+                                    .put("avatarId", avatarId);
                             } else {
                                 logger.error("Profile not found after successful authentication: {}", username);
                                 return null;
@@ -272,6 +275,21 @@ public class PlayerService {
         
         logger.info("Player {} (ID: {}) joining session with controller {}", username, playerId, controllerId);
 
+        // Vérifier si le contrôleur est disponible
+        if (!gameStateManager.isControllerAvailable(controllerId)) {
+            Integer assignedPlayerId = gameStateManager.getPlayerForController(controllerId);
+            ctx.response()
+               .setStatusCode(409) // Conflict
+               .putHeader("Content-Type", "application/json")
+               .putHeader("Access-Control-Allow-Origin", "*")
+               .end(new JsonObject()
+                   .put("success", false)
+                   .put("error", "Controller " + controllerId + " is already assigned to player " + assignedPlayerId)
+                   .put("assignedToPlayer", assignedPlayerId)
+                   .encode());
+            return;
+        }
+
         // Utiliser le GameStateManager pour rejoindre la session
         gameStateManager.createOrJoinSession(playerId, controllerId)
             .onSuccess(sessionInfo -> {
@@ -284,7 +302,7 @@ public class PlayerService {
                        .put("session", sessionInfo)
                        .encode());
                 
-                logger.info("Player {} successfully joined session", username);
+                logger.info("Player {} successfully joined session with controller {}", username, controllerId);
             })
             .onFailure(error -> {
                 logger.error("Failed to join session for player {}: {}", username, error.getMessage());
@@ -441,24 +459,29 @@ public class PlayerService {
         
         // Essayer d'obtenir depuis MqttService via EventBus
         vertx.eventBus().request("mqtt.getControllers", new JsonObject(), reply -> {
-            List<String> activeControllers = defaultControllers;
+            List<String> allControllers = defaultControllers;
             
             if (reply.succeeded()) {
                 JsonObject result = (JsonObject) reply.result().body();
                 if (result.containsKey("controllers")) {
-                    activeControllers = result.getJsonArray("controllers").getList();
+                    allControllers = result.getJsonArray("controllers").getList();
                 }
             }
             
-            // Répondre avec la liste des contrôleurs
+            // Filtrer les contrôleurs déjà attribués
+            List<String> availableControllers = gameStateManager.getAvailableControllers(allControllers);
+            
+            // Répondre avec la liste des contrôleurs disponibles
             ctx.response()
                 .setStatusCode(200)
                 .putHeader("Content-Type", "application/json")
                 .putHeader("Access-Control-Allow-Origin", "*")
                 .end(new JsonObject()
                     .put("success", true)
-                    .put("controllers", new JsonArray(activeControllers))
-                    .put("count", activeControllers.size())
+                    .put("controllers", new JsonArray(availableControllers))
+                    .put("count", availableControllers.size())
+                    .put("totalControllers", allControllers.size())
+                    .put("assignedControllers", allControllers.size() - availableControllers.size())
                     .encode());
         });
     }
@@ -510,6 +533,41 @@ public class PlayerService {
                .encode());
         
         logger.info("🔌 Controller {} disconnected via HTTP", controllerId);
+    }
+
+    /**
+     * Check if a controller is available
+     * GET /api/controller/check/{controllerId}
+     */
+    public void handleCheckControllerAvailability(RoutingContext ctx) {
+        String controllerId = ctx.pathParam("controllerId");
+        
+        if (controllerId == null || controllerId.isEmpty()) {
+            ctx.response()
+               .setStatusCode(400)
+               .putHeader("Content-Type", "application/json")
+               .putHeader("Access-Control-Allow-Origin", "*")
+               .end(new JsonObject().put("error", "Controller ID required").encode());
+            return;
+        }
+
+        boolean isAvailable = gameStateManager.isControllerAvailable(controllerId);
+        Integer assignedPlayerId = null;
+        
+        if (!isAvailable) {
+            assignedPlayerId = gameStateManager.getPlayerForController(controllerId);
+        }
+
+        ctx.response()
+           .setStatusCode(200)
+           .putHeader("Content-Type", "application/json")
+           .putHeader("Access-Control-Allow-Origin", "*")
+           .end(new JsonObject()
+               .put("success", true)
+               .put("controllerId", controllerId)
+               .put("available", isAvailable)
+               .put("assignedToPlayer", assignedPlayerId)
+               .encode());
     }
 
 }

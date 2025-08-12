@@ -8,8 +8,11 @@ CREATE TABLE IF NOT EXISTS Players (
     PID INT AUTO_INCREMENT PRIMARY KEY,
     username VARCHAR(150) NOT NULL,
     password VARCHAR(255) NOT NULL,
-    avatar INT DEFAULT NULL
+    avatar INT DEFAULT 1
 );
+
+-- Mettre à jour les joueurs existants qui ont avatar = NULL
+UPDATE Players SET avatar = 1 WHERE avatar IS NULL;
 
  
 

@@ -466,6 +466,15 @@ function setupEventListeners() {
             if (loginData.success) {
                 console.log('✅ Login successful, joining lobby...');
                 
+                // Stocker les données utilisateur dans le localStorage
+                const userData = {
+                    playerId: loginData.playerId,
+                    username: username,
+                    avatarId: loginData.avatarId || 1
+                };
+                localStorage.setItem('currentUser', JSON.stringify(userData));
+                console.log('💾 User data stored in localStorage:', userData);
+                
                 // Login réussi, ajouter le joueur au lobby
                 const joinResponse = await fetch('/api/session/join', {
                     method: 'POST',

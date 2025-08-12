@@ -32,6 +32,7 @@ public class GameStateManager {
     private static final int MAX_PLAYERS = 10;
     
     private final Map<Integer, PlayerState> playerStates = new ConcurrentHashMap<>(); // playerId -> PlayerState
+    private final Map<String, Integer> assignedControllers = new ConcurrentHashMap<>(); // controllerId -> playerId
     private int currentLobbyId = -1;
     private int joinOrderCounter = 1;
     
@@ -65,6 +66,15 @@ public class GameStateManager {
     public Future<JsonObject> createOrJoinSession(int playerId, String controllerId) {
         Promise<JsonObject> promise = Promise.promise();
 
+        // Vérifier si le contrôleur est déjà attribué
+        if (assignedControllers.containsKey(controllerId)) {
+            Integer assignedPlayerId = assignedControllers.get(controllerId);
+            if (!assignedPlayerId.equals(playerId)) {
+                promise.fail("Controller " + controllerId + " is already assigned to another player");
+                return promise.future();
+            }
+        }
+
         DatabaseClient.getPlayerProfile(playerId)
             .onSuccess(profile -> {
                 if (profile == null) {
@@ -73,7 +83,8 @@ public class GameStateManager {
                 }
 
                 String username = profile.getString("username");
-                int avatarId = profile.getInteger("avatar", 1);
+                Integer avatarIdObj = profile.getInteger("avatar");
+                int avatarId = (avatarIdObj != null) ? avatarIdObj : 1;
 
                 // Create lobby if first player
                 if (currentLobbyId == -1) {
@@ -120,16 +131,20 @@ public class GameStateManager {
                     // Add to local state with all required fields
                     PlayerState playerState = new PlayerState(username, playerId, avatarId, controllerId);
                     playerState.joinOrder = joinOrderCounter - 1;
-                    playerState.status = PlayerStatus.ACTIVE; // Default waiting
+                    playerState.status = PlayerStatus.WAITING; // Statut par défaut WAITING
                     playerStates.put(playerId, playerState);
+                    
+                    // Marquer le contrôleur comme attribué
+                    assignedControllers.put(controllerId, playerId);
 
-                    logger.info("Player {} (ID: {}) joined session {}", username, playerId, currentLobbyId);
+                    logger.info("Player {} (ID: {}) joined session {} with controller {}", username, playerId, currentLobbyId, controllerId);
 
                     // Notify other players via EventBus
                     eventBus.publish("session.player.joined", new JsonObject()
                         .put("playerId", playerId)
                         .put("username", username)
-                        .put("avatarId", avatarId));
+                        .put("avatarId", avatarId)
+                        .put("controllerId", controllerId));
 
                     // Publier la mise à jour via MQTT
                     publishLobbyUpdate();
@@ -158,7 +173,7 @@ public class GameStateManager {
         }
 
         // Update status
-        playerState.status = isReady ? PlayerStatus.ACTIVE : PlayerStatus.ACTIVE; // Using ACTIVE as ready indicator
+        playerState.status = isReady ? PlayerStatus.READY : PlayerStatus.WAITING;
 
         String username = playerState.username;
         logger.info("Player {} (ID: {}) status updated to: {}", username, playerId, isReady ? "READY" : "WAITING");
@@ -185,6 +200,13 @@ public class GameStateManager {
             return promise.future();
         }
 
+        // Libérer le contrôleur
+        String controllerId = removed.controllerId;
+        if (controllerId != null && !controllerId.isEmpty()) {
+            assignedControllers.remove(controllerId);
+            logger.info("Controller {} freed from player {}", controllerId, playerId);
+        }
+
         DatabaseClient.removePlayerFromLobby(currentLobbyId, playerId)
             .onSuccess(ok -> {
                 logger.info("Player {} removed from session", playerId);
@@ -192,7 +214,8 @@ public class GameStateManager {
                 // Notify via EventBus
                 eventBus.publish("session.player.left", new JsonObject()
                     .put("playerId", playerId)
-                    .put("username", removed.username));
+                    .put("username", removed.username)
+                    .put("controllerId", controllerId));
 
                 // Publier la mise à jour via MQTT
                 publishLobbyUpdate();
@@ -236,6 +259,35 @@ public class GameStateManager {
             .put("maxPlayers", MAX_PLAYERS);
         
         return sessionInfo;
+    }
+
+    /**
+     * Get available controllers (not assigned to any player)
+     */
+    public List<String> getAvailableControllers(List<String> allControllers) {
+        List<String> availableControllers = new ArrayList<>();
+        
+        for (String controllerId : allControllers) {
+            if (!assignedControllers.containsKey(controllerId)) {
+                availableControllers.add(controllerId);
+            }
+        }
+        
+        return availableControllers;
+    }
+
+    /**
+     * Check if a controller is available
+     */
+    public boolean isControllerAvailable(String controllerId) {
+        return !assignedControllers.containsKey(controllerId);
+    }
+
+    /**
+     * Get player ID assigned to a controller
+     */
+    public Integer getPlayerForController(String controllerId) {
+        return assignedControllers.get(controllerId);
     }
     
     /**
