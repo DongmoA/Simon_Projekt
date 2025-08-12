@@ -139,7 +139,7 @@ public class GameService {
             logger.info("🚀 Game started with {} controllers: {}", activeControllers.size(), activeControllers);
             logger.info("⏱️ Game timer started at: {}", gameStartTime);
             
-            // Envoyer la première séquence
+            // ✅ REMIS COMME AVANT : Envoyer la première séquence immédiatement
             sendSequenceInternal();
             
             return true;

@@ -31,17 +31,17 @@ const SUCCESS_MESSAGES = {
     PLAYER_UPDATED: 'Spieler erfolgreich aktualisiert!'
 };
 
-// ✅ CORRIGÉ : Avatar configurations avec les vrais avatars via l'API backend (comme dans home.js)
+// ✅ NOUVEAU : Configuration des avatars avec vrais fichiers (comme dans home.js)
 const avatarOptions = [
-    { id: 1, name: 'Avatar 1', url: '/api/avatars/1', class: 'avatar-1' },
-    { id: 2, name: 'Avatar 2', url: '/api/avatars/2', class: 'avatar-2' },
-    { id: 3, name: 'Avatar 3', url: '/api/avatars/3', class: 'avatar-3' },
-    { id: 4, name: 'Avatar 4', url: '/api/avatars/4', class: 'avatar-4' },
-    { id: 5, name: 'Avatar 5', url: '/api/avatars/5', class: 'avatar-5' },
-    { id: 6, name: 'Avatar 6', url: '/api/avatars/6', class: 'avatar-6' },
-    { id: 7, name: 'Avatar 7', url: '/api/avatars/7', class: 'avatar-7' },
-    { id: 8, name: 'Avatar 8', url: '/api/avatars/8', class: 'avatar-8' },
-    { id: 9, name: 'Avatar 9', url: '/api/avatars/9', class: 'avatar-9' }
+    { id: 1, name: 'Avatar 1', class: 'avatar-1' },
+    { id: 2, name: 'Avatar 2', class: 'avatar-2' },
+    { id: 3, name: 'Avatar 3', class: 'avatar-3' },
+    { id: 4, name: 'Avatar 4', class: 'avatar-4' },
+    { id: 5, name: 'Avatar 5', class: 'avatar-5' },
+    { id: 6, name: 'Avatar 6', class: 'avatar-6' },
+    { id: 7, name: 'Avatar 7', class: 'avatar-7' },
+    { id: 8, name: 'Avatar 8', class: 'avatar-8' },
+    { id: 9, name: 'Avatar 9', class: 'avatar-9' }
 ];
 
 let highScores = [
@@ -61,21 +61,17 @@ document.addEventListener('DOMContentLoaded', function() {
     initializeLobby();
     initializeParticles();
     initializeMQTTConnection(); // Nouveau: initialiser MQTT
+    loadPlayersFromServer(); // Nouveau: charger les joueurs depuis le serveur
     
-    // ✅ NOUVEAU : Charger les avatars depuis l'API backend (comme dans home.js)
-    loadAvailableAvatars().then(() => {
-        loadPlayersFromServer(); // Nouveau: charger les joueurs depuis le serveur
-        
-        // Démarrer le polling périodique
-        startPeriodicPolling();
-        
-        // Attendre un peu avant de configurer les événements pour s'assurer que toutes les fonctions sont définies
-        setTimeout(() => {
-            setupEventListeners();
-            setupNameValidation(); // ✅ NOUVEAU : Initialiser la validation du nom
-            document.body.classList.add('loaded');
-        }, 100);
-    });
+    // Démarrer le polling périodique
+    startPeriodicPolling();
+    
+    // Attendre un peu avant de configurer les événements pour s'assurer que toutes les fonctions sont définies
+    setTimeout(() => {
+        setupEventListeners();
+        setupNameValidation(); // ✅ NOUVEAU : Initialiser la validation du nom
+        document.body.classList.add('loaded');
+    }, 100);
 });
 
 function initializeLobby() {
@@ -245,21 +241,15 @@ function handlePlayerUpdate(message) {
             
             // Mettre à jour la liste des joueurs
             players = data.players.map(player => {
-                // ✅ CORRIGÉ : Trouver l'avatar par avatarId (pas par index)
-                const avatar = avatarOptions.find(av => av.id === player.avatarId) || avatarOptions[0];
+                const avatarIndex = (player.avatarId - 1) % avatarOptions.length;
+                const avatar = avatarOptions[avatarIndex];
                 
                 const mappedPlayer = {
                     ...player,
                     avatar: avatar
                 };
                 
-                // ✅ SÉCURISÉ : Vérifier que l'avatar est bien assigné
-                if (!mappedPlayer.avatar || !mappedPlayer.avatar.name) {
-                    console.warn(`⚠️ Avatar invalide pour le joueur ${mappedPlayer.username}, utilisation de l'avatar par défaut`);
-                    mappedPlayer.avatar = avatarOptions[0];
-                }
-                
-                console.log(`📡 MQTT mapped player: ${mappedPlayer.username}, status: "${mappedPlayer.status}", avatar: ${mappedPlayer.avatar.name}`);
+                console.log(`📡 MQTT mapped player: ${mappedPlayer.username}, status: "${mappedPlayer.status}"`);
                 
                 return mappedPlayer;
             });
@@ -314,8 +304,9 @@ async function loadPlayersFromServer() {
                 console.log('📡 Processing players from server:', data.session.players);
                 
                 players = data.session.players.map(player => {
-                    // ✅ CORRIGÉ : Mapper l'avatarId numérique vers un avatar
-                    const avatar = avatarOptions.find(av => av.id === player.avatarId) || avatarOptions[0];
+                    // Mapper l'avatarId numérique vers un avatar
+                    const avatarIndex = (player.avatarId - 1) % avatarOptions.length;
+                    const avatar = avatarOptions[avatarIndex];
                     
                     const mappedPlayer = {
                         ...player,
@@ -323,20 +314,13 @@ async function loadPlayersFromServer() {
                         avatar: avatar
                     };
                     
-                    // ✅ SÉCURISÉ : Vérifier que l'avatar est bien assigné
-                    if (!mappedPlayer.avatar || !mappedPlayer.avatar.name) {
-                        console.warn(`⚠️ Avatar invalide pour le joueur ${mappedPlayer.username}, utilisation de l'avatar par défaut`);
-                        mappedPlayer.avatar = avatarOptions[0];
-                    }
-                    
                     // ✅ DEBUG DÉTAILLÉ : Afficher toutes les propriétés
                     console.log(`📡 Mapped player:`, {
                         originalUsername: player.username,
                         mappedName: mappedPlayer.name,
                         status: mappedPlayer.status,
                         controllerId: mappedPlayer.controllerId,
-                        playerId: mappedPlayer.playerId,
-                        avatar: mappedPlayer.avatar.name
+                        playerId: mappedPlayer.playerId
                     });
                     
                     return mappedPlayer;
@@ -474,6 +458,8 @@ function setupEventListeners() {
     });
     
     document.getElementById('saveEditBtn').addEventListener('click', function() {
+        console.log('🔘 Bouton SAVE cliqué !');
+        console.log('🎯 Fonction savePlayerChanges appelée');
         savePlayerChanges();
     });
 }
@@ -483,9 +469,6 @@ function updatePlayersDisplay() {
     const emptyLobby = document.getElementById('emptyLobby');
     const playerCount = document.getElementById('playerCount');
     const table = document.querySelector('.table-container');
-    
-    // ✅ SÉCURISÉ : S'assurer que tous les joueurs ont un avatar valide avant l'affichage
-    players = players.map(player => ensurePlayerAvatar(player));
     
     // Update player count
     playerCount.textContent = players.length;
@@ -552,28 +535,23 @@ function createPlayerRow(player) {
     // Utiliser le bon nom de propriété (name ou username)
     const playerName = player.name || player.username || 'Unknown Player';
     
-    // ✅ SÉCURISÉ : Vérifier et assigner un avatar par défaut si nécessaire
-    let playerAvatar = player.avatar;
-    if (!playerAvatar || !playerAvatar.class || !playerAvatar.url) {
-        console.warn(`⚠️ Avatar manquant pour le joueur ${playerName}, utilisation de l'avatar par défaut`);
-        playerAvatar = avatarOptions[0]; // Avatar par défaut
-    }
-    
     // ✅ DEBUG : Afficher ce qui est utilisé pour l'affichage
     console.log('🎨 createPlayerRow - Données du joueur:', {
         playerName: playerName,
         playerNameSource: player.name ? 'name' : 'username',
         originalName: player.name,
         originalUsername: player.username,
-        controllerId: player.controllerId,
-        avatar: playerAvatar ? playerAvatar.name : 'DEFAULT'
+        controllerId: player.controllerId
     });
     
     row.innerHTML = `
         <td>
             <div class="player-profile">
-                <div class="player-avatar ${playerAvatar.class}">
-                    <img src="${playerAvatar.url}" alt="${playerAvatar.name}" class="avatar-image" onerror="this.src='${avatarOptions[0].url}'; this.alt='Avatar par défaut';">
+                <div class="player-avatar">
+                    <img src="${getBackendUrl()}/api/avatars/${player.avatarId || 1}" 
+                         alt="Avatar ${player.avatarId || 1}" 
+                         class="avatar-image"
+                         onerror="this.src='${getBackendUrl()}/api/avatars/1'; console.warn('Avatar ${player.avatarId || 1} not found, using default');" />
                 </div>
                 <span class="player-name">${playerName}</span>
             </div>
@@ -676,13 +654,16 @@ function showEditPlayerPopup(player) {
     const nameInput = document.getElementById('editPlayerName');
     const avatarSelection = document.getElementById('avatarSelection');
     
-    // ✅ SIMPLIFIÉ : Affichage basique du joueur en cours d'édition
+    // ✅ NOUVEAU : Affichage avec vrais avatars (comme dans home.js)
     const playerInfo = popup.querySelector('.player-info');
     if (playerInfo) {
         playerInfo.innerHTML = `
             <div class="current-player-display">
-                <div class="current-avatar ${player.avatar.class}">
-                    <img src="${player.avatar.url}" alt="${player.avatar.name}" class="avatar-image">
+                <div class="current-avatar">
+                    <img src="${getBackendUrl()}/api/avatars/${player.avatarId || 1}" 
+                         alt="Avatar ${player.avatarId || 1}" 
+                         class="avatar-image"
+                         onerror="this.src='${getBackendUrl()}/api/avatars/1';" />
                 </div>
                 <div class="current-details">
                     <div class="current-name">${player.name}</div>
@@ -694,16 +675,25 @@ function showEditPlayerPopup(player) {
     // Set current name
     nameInput.value = player.name;
     
-    // ✅ CORRIGÉ : Generate avatar options avec les vrais avatars
+    // ✅ NOUVEAU : Générer les options d'avatar avec vrais fichiers (comme dans home.js)
     avatarSelection.innerHTML = '';
     avatarOptions.forEach(avatar => {
         const avatarDiv = document.createElement('div');
-        avatarDiv.className = `avatar-option ${avatar.class}`;
-        avatarDiv.innerHTML = `<img src="${avatar.url}" alt="${avatar.name}" class="avatar-image">`;
+        avatarDiv.className = 'avatar-option';
         avatarDiv.dataset.avatarId = avatar.id;
         
+        // ✅ NOUVEAU : Utiliser les vrais fichiers d'avatar
+        const avatarImageUrl = `${getBackendUrl()}/api/avatars/${avatar.id}`;
+        avatarDiv.innerHTML = `
+            <img src="${avatarImageUrl}" 
+                 alt="${avatar.name}" 
+                 class="avatar-image"
+                 onerror="this.style.border='2px solid red'; console.error('❌ Erreur image avatar ${avatar.id}:', this.src);" />
+            <div class="selection-check">✓</div>
+        `;
+        
         // Mark current avatar as selected
-        if (player.avatar.id === avatar.id) {
+        if (player.avatarId === avatar.id) {
             avatarDiv.classList.add('selected');
         }
         
@@ -799,9 +789,17 @@ async function savePlayerChanges() {
         return;
     }
     
-    // Get selected avatar data
-    const selectedAvatarId = selectedAvatar.dataset.avatarId;
+    // ✅ CORRIGÉ : Get selected avatar data avec conversion en nombre
+    const selectedAvatarId = parseInt(selectedAvatar.dataset.avatarId);
+    console.log('🎨 Avatar sélectionné ID:', selectedAvatarId, 'Type:', typeof selectedAvatarId);
+    
     const newAvatar = avatarOptions.find(avatar => avatar.id === selectedAvatarId);
+    console.log('🎨 Avatar trouvé:', newAvatar);
+    
+    if (!newAvatar) {
+        showMessage('Avatar invalide sélectionné!', 'error');
+        return;
+    }
     
     // ✅ NOUVEAU : Tentative de mise à jour via l'API backend
     try {
@@ -884,11 +882,18 @@ async function savePlayerChanges() {
 
 // ✅ NOUVEAU : Fonction pour mettre à jour le joueur localement
 function updatePlayerLocally(newName, newAvatar) {
+    // ✅ CORRIGÉ : Vérifier que newAvatar existe
+    if (!newAvatar) {
+        console.error('❌ newAvatar est undefined dans updatePlayerLocally');
+        showMessage('Erreur: Avatar invalide', 'error');
+        return;
+    }
+    
     // Mettre à jour les données du joueur
     const playerIndex = players.findIndex(p => p.controllerId === currentEditingPlayer.controllerId);
     if (playerIndex !== -1) {
         players[playerIndex].name = newName;
-        players[playerIndex].avatar = newAvatar;
+        players[playerIndex].avatarId = newAvatar.id; // ✅ CORRIGÉ : Utiliser avatarId
         
         // Mettre à jour l'affichage
         updatePlayersDisplay();
@@ -901,7 +906,7 @@ function updatePlayerLocally(newName, newAvatar) {
         
         console.log('✅ Joueur mis à jour localement:', currentEditingPlayer.controllerId, {
             name: newName,
-            avatar: newAvatar
+            avatarId: newAvatar.id
         });
     }
 }
@@ -1329,88 +1334,9 @@ function clearValidationErrors() {
 // ✅ SUPPRIMÉ : Fonctions de permissions complexes (plus nécessaires)
 // L'édition est maintenant directe et simple
 
-// ✅ SÉCURISÉ : Fonction utilitaire pour obtenir un avatar par ID avec fallback
+// Utility function to get avatar by ID
 function getAvatarById(avatarId) {
-    const avatar = avatarOptions.find(avatar => avatar.id === avatarId);
-    if (!avatar || !avatar.class || !avatar.url) {
-        console.warn(`⚠️ Avatar invalide pour l'ID ${avatarId}, utilisation de l'avatar par défaut`);
-        return avatarOptions[0];
-    }
-    return avatar;
-}
-
-// ✅ NOUVEAU : Fonction pour s'assurer qu'un joueur a un avatar valide
-function ensurePlayerAvatar(player) {
-    if (!player.avatar || !player.avatar.class || !player.avatar.url) {
-        console.warn(`⚠️ Avatar manquant pour le joueur ${player.name || player.username}, attribution de l'avatar par défaut`);
-        player.avatar = avatarOptions[0];
-    }
-    return player;
-}
-
-// ✅ NOUVEAU : Fonction pour charger les avatars depuis l'API backend (comme dans home.js)
-async function loadAvailableAvatars() {
-    try {
-        console.log('📡 Chargement des avatars depuis l\'API backend...');
-        const backendUrl = getBackendUrl();
-        const avatarEndpoint = `${backendUrl}/api/avatars`;
-        console.log('🔗 URL complète avatars:', avatarEndpoint);
-        
-        const response = await fetch(avatarEndpoint, {
-            method: 'GET',
-            headers: {
-                'Content-Type': 'application/json'
-            }
-        });
-        
-        console.log('📡 Response status avatars:', response.status);
-        
-        if (response.ok) {
-            const avatarsData = await response.json();
-            console.log('✅ Avatars récupérés depuis l\'API:', avatarsData);
-            
-            // Le backend retourne: { "avatars": [...], "count": 9 }
-            if (avatarsData.avatars && avatarsData.avatars.length > 0) {
-                // Mettre à jour la liste des avatars avec les données de l'API
-                avatarOptions.length = 0; // Vider la liste
-                avatarsData.avatars.forEach(avatar => {
-                    avatarOptions.push({
-                        id: avatar.id,
-                        name: avatar.name || `Avatar ${avatar.id}`,
-                        url: `/api/avatars/${avatar.id}`,
-                        class: `avatar-${avatar.id}`
-                    });
-                });
-                console.log('📦 Avatars mis à jour depuis l\'API:', avatarOptions);
-            } else {
-                console.warn('⚠️ Aucun avatar reçu de l\'API, utilisation des avatars par défaut');
-            }
-        } else {
-            throw new Error(`Erreur ${response.status}: ${response.statusText}`);
-        }
-        
-    } catch (error) {
-        console.error('❌ Erreur lors du chargement des avatars depuis l\'API:', error);
-        console.log('🔄 Utilisation du fallback statique pour les avatars');
-        generateStaticAvatars();
-    }
-}
-
-// ✅ NOUVEAU : Fonction de fallback pour générer des avatars statiques (comme dans home.js)
-function generateStaticAvatars() {
-    console.log('🔄 Génération des avatars statiques en mode fallback...');
-    avatarOptions.length = 0; // Vider la liste
-    
-    for (let i = 1; i <= 9; i++) {
-        avatarOptions.push({
-            id: i,
-            name: `Avatar ${i}`,
-            url: `/api/avatars/${i}`,
-            class: `avatar-${i}`
-        });
-    }
-    
-    console.log('📦 Avatars statiques générés:', avatarOptions);
+    return avatarOptions.find(avatar => avatar.id === avatarId) || avatarOptions[0];
 }
 
 // Utility function to generate random avatar

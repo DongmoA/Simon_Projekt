@@ -735,6 +735,58 @@ body::before {
     display: flex;
 }
 
+/* ✅ NOUVEAU : Style pour le bouton LOGIN (même style que lobby) */
+.login-btn {
+    background: var(--panel-bg);
+    border: 2px solid var(--accent-cyan);
+    color: var(--accent-cyan);
+    font-family: var(--font-pixel);
+    font-size: clamp(12px, 2.5vw, 16px);
+    padding: 12px 20px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 120px;
+    min-height: 50px;
+    margin: 20px auto;
+    position: relative;
+    overflow: hidden;
+}
+
+.login-btn:hover {
+    background: var(--accent-cyan);
+    color: var(--bg-dark);
+    transform: scale(1.05);
+    box-shadow: 0 0 20px rgba(0, 255, 255, 0.4);
+}
+
+.login-btn:active {
+    transform: scale(0.95);
+}
+
+.login-btn .btn-text {
+    color: inherit;
+    text-shadow: none;
+    letter-spacing: 1px;
+    font-weight: bold;
+}
+
+.login-btn .btn-loading {
+    display: none;
+    color: inherit;
+}
+
+.login-btn.loading .btn-text {
+    display: none;
+}
+
+.login-btn.loading .btn-loading {
+    display: block;
+}
+
 .loader-pixel {
     width: 8px;
     height: 8px;
