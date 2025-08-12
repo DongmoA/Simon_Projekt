@@ -14,9 +14,16 @@ const gameState = {
     isEliminated: false,
     currentSequence: [],
     currentRound: 0,
-    playerInputs: [],
+    completedSequences: 0,    // ✅ NOUVEAU : Nombre de séquences complétées (round)
+    calculatedScore: 0,       // ✅ NOUVEAU : Score calculé (séquences + vitesse)
+    currentRoundInputs: [],   // ✅ Inputs du round actuel seulement
     inputStartTime: 0,
-    gameActive: false
+    gameActive: false,
+    // ✅ NOUVEAU : Gestion du chronomètre individuel
+    playerStartTime: 0,       // Temps de début du jeu pour ce joueur
+    currentRoundStartTime: 0, // Temps de début du round actuel
+    totalPlayerTime: 0,       // Temps total cumulé de ce joueur
+    timerInterval: null       // Intervalle pour l'affichage du timer
 };
 
 // Configuration MQTT intégrée
@@ -44,6 +51,26 @@ document.addEventListener('DOMContentLoaded', function() {
         console.log('✅ Controller fully initialized');
     } catch (error) {
         console.error('❌ Initialization error:', error);
+    }
+});
+
+// Gestion propre de la fermeture de page
+window.addEventListener('beforeunload', function() {
+    if (mqttClient && gameState.isRegistered) {
+        sendUnregisterMessage();
+    }
+});
+
+// Gestion de la perte de focus (optionnel)
+window.addEventListener('visibilitychange', function() {
+    if (document.hidden) {
+        console.log('🔍 Page hidden, keeping connection');
+    } else {
+        console.log('👁️ Page visible again');
+        // Vérifier si on est toujours connecté
+        if (mqttClient && mqttClient.connected && !gameState.isRegistered) {
+            sendRegisterMessage();
+        }
     }
 });
 
@@ -133,15 +160,22 @@ function setupMQTTHandlers() {
 
     mqttClient.on('close', () => {
         console.log('⚠️ MQTT connection closed');
+        gameState.isRegistered = false;
+        // Ne pas envoyer de désenregistrement automatique
     });
 
     mqttClient.on('disconnect', () => {
         console.log('🔌 MQTT disconnected');
+        gameState.isRegistered = false;
+    });
+
+    mqttClient.on('reconnect', () => {
+        console.log('🔄 MQTT reconnecting...');
     });
 }
 
 function sendRegisterMessage() {
-    if (!mqttClient || !controllerId) return;
+    if (!mqttClient || !controllerId || gameState.isRegistered) return;
 
     const topic = mqttConfig.getControllerRegisterTopic(controllerId);
     const message = JSON.stringify({
@@ -154,6 +188,26 @@ function sendRegisterMessage() {
             console.error('❌ Failed to send register:', error);
         } else {
             console.log(`🎮 Register sent: ${controllerId}`);
+            gameState.isRegistered = true;
+        }
+    });
+}
+
+function sendUnregisterMessage() {
+    if (!mqttClient || !controllerId || !gameState.isRegistered) return;
+
+    const topic = mqttConfig.getControllerRegisterTopic(controllerId);
+    const message = JSON.stringify({
+        register: false,
+        controllerId: controllerId
+    });
+
+    mqttClient.publish(topic, message, (error) => {
+        if (error) {
+            console.error('❌ Failed to send unregister:', error);
+        } else {
+            console.log(`🎮 Unregister sent: ${controllerId}`);
+            gameState.isRegistered = false;
         }
     });
 }
@@ -329,12 +383,12 @@ function handleColorClick(color) {
     if (gameState.gameActive && !gameState.isEliminated) {
         const clickTime = Date.now();
         const executionTime = clickTime - gameState.inputStartTime;
-        const position = gameState.playerInputs.length;
+        const position = gameState.currentRoundInputs.length; // Position dans la séquence actuelle
         
         console.log(`🎯 Game input: ${color} at position ${position} (${executionTime}ms)`);
         
-        // Enregistrer l'input localement
-        gameState.playerInputs.push({
+        // Enregistrer l'input localement pour ce round
+        gameState.currentRoundInputs.push({
             color: color,
             position: position,
             executionTime: executionTime,
@@ -344,7 +398,8 @@ function handleColorClick(color) {
         // Envoyer au backend
         sendInputMessage(color, position, executionTime);
         
-        updateScore(gameState.playerInputs.length);
+        // ✅ CORRIGÉ : Le score ne change pas pendant l'input - seulement à la fin de la séquence
+        // updateScore reste inchangé
         updateTime(executionTime);
     } else {
         // Mode normal
@@ -382,23 +437,37 @@ function toggleReadyState() {
 
 function handleRegistrationConfirmed(registered) {
     gameState.isRegistered = registered;
-    showMessage(registered ? '✅ Successfully registered!' : '❌ Registration failed');
+    if (registered) {
+        showMessage('✅ Successfully registered!');
+        console.log(`✅ ${controllerId} registered successfully`);
+    } else {
+        showMessage('❌ Registration failed');
+        console.log(`❌ ${controllerId} registration failed`);
+    }
 }
 
 // ✅ FONCTION MANQUANTE AJOUTÉE !
-function handleSequenceReceived(sequence, round, timeout) {
+function handleSequenceReceived(sequence, round, timeout, cumulativeTime = 0) {
     console.log(`🎯 Sequence received for round ${round}:`, sequence);
     
     if (gameState.isEliminated) return;
     
     gameState.currentSequence = sequence;
     gameState.currentRound = round;
-    gameState.playerInputs = [];
+    gameState.currentRoundInputs = []; // Reset inputs du round actuel
     gameState.gameActive = false;
+    
+    // ✅ NOUVEAU : Initialiser le chronomètre individuel
+    if (round === 1) {
+        gameState.playerStartTime = Date.now();
+        gameState.totalPlayerTime = 0;
+        console.log(`⏱️ Player timer started for ${controllerId}`);
+    }
     
     showMessage(`Round ${round} - Watch the sequence!`);
     showGameInfo();
-    updateScore(0);
+    updateGameDisplay(); // ✅ NOUVEAU : Afficher Score (calculé) + Round (séquences) + Time
+    
     console.log("message send to method playSequenceAndstartInput");
     // ✅ JOUER LA SÉQUENCE (audio + visuel)
     playSequenceAndStartInput(sequence, timeout);
@@ -406,6 +475,7 @@ function handleSequenceReceived(sequence, round, timeout) {
 
 function handleGameSequence(msg) {
     if (msg.sequence && msg.round && msg.timeout) {
+        // ✅ CORRIGÉ : Plus de temps cumulatif global - chaque joueur gère son timer
         handleSequenceReceived(msg.sequence, msg.round, msg.timeout);
     }
 }
@@ -432,6 +502,11 @@ async function playSequenceAndStartInput(sequence, timeout) {
     setTimeout(() => {
         gameState.gameActive = true;
         gameState.inputStartTime = Date.now();
+        
+        // ✅ NOUVEAU : Démarrer le chronomètre du round
+        gameState.currentRoundStartTime = Date.now();
+        startPlayerTimer();
+        
         setInputsEnabled(true);
         showMessage(`Your turn! You have ${Math.round(timeout/1000)}s`);
     }, 1000);
@@ -448,6 +523,17 @@ function handleInputFeedback(result) {
             showMessage('🎯 Sequence completed!');
             gameState.gameActive = false;
             setInputsEnabled(false);
+            
+            // ✅ NOUVEAU : Incrémenter le score (séquence complétée)
+            gameState.completedSequences++;
+            
+            // Arrêter le chronomètre du round et cumuler le temps
+            stopPlayerTimer();
+            
+            // Mettre à jour l'affichage complet
+            updateGameDisplay();
+            
+            console.log(`🎯 Sequence ${gameState.completedSequences} completed! Total time: ${gameState.totalPlayerTime}ms`);
             break;
         case 'ELIMINATED':
         case 'WRONG_COLOR':
@@ -466,6 +552,9 @@ function handleElimination(reason, finalScore) {
     gameState.gameActive = false;
     gameState.isReady = false;
     
+    // ✅ NOUVEAU : Arrêter définitivement le chronomètre
+    stopPlayerTimer();
+    
     setInputsEnabled(false);
     
     const button = document.getElementById('readyButton');
@@ -476,7 +565,8 @@ function handleElimination(reason, finalScore) {
     }
     
     const scoreText = finalScore ? ` (Score: ${finalScore.toFixed(2)})` : '';
-    showMessage(`💀 Eliminated: ${reason}${scoreText}`, 'error');
+    const playerScoreText = ` (Sequences: ${gameState.completedSequences}, Time: ${(gameState.totalPlayerTime / 1000).toFixed(1)}s)`;
+    showMessage(`💀 Eliminated: ${reason}${scoreText}${playerScoreText}`, 'error');
     hideGameInfo();
 }
 
@@ -506,7 +596,16 @@ function resetGameState() {
     gameState.isEliminated = false;
     gameState.currentSequence = [];
     gameState.currentRound = 0;
-    gameState.playerInputs = [];
+    gameState.completedSequences = 0;
+    gameState.calculatedScore = 0;      // ✅ Reset du score
+    gameState.currentRoundInputs = [];     // ✅ Reset des inputs du round
+    
+    // ✅ NOUVEAU : Reset du chronomètre individuel
+    gameState.playerStartTime = 0;
+    gameState.currentRoundStartTime = 0;
+    gameState.totalPlayerTime = 0;
+    stopPlayerTimer();
+    updateGameDisplay();
     
     setInputsEnabled(false);
     hideGameInfo();
@@ -640,9 +739,111 @@ function updateScore(score) {
     if (element) element.textContent = score;
 }
 
+function updateRound(round) {
+    const element = document.getElementById('gameRound');
+    if (element) element.textContent = round;
+}
+
 function updateTime(timeMs) {
     const element = document.getElementById('gameTime');
     if (element) element.textContent = timeMs + 'ms';
+}
+
+// ✅ OPTIMAL : Calcul de score équitable - 85% Progression + 15% Efficacité
+function calculateFinalScore(completedSequences, totalTimeSeconds) {
+    if (completedSequences === 0) return 0;
+    
+    // Score principal (85%) : Progression avec difficulté croissante
+    let progressionScore = 0;
+    for (let round = 1; round <= completedSequences; round++) {
+        // Chaque round vaut plus que le précédent (difficulté croissante)
+        const roundScore = round * round * 50;
+        progressionScore += roundScore;
+    }
+    
+    // Bonus efficacité (15%) : Récompense la constance, pas la vitesse pure
+    let efficiencyBonus = 0;
+    if (completedSequences > 0) {
+        // Temps de référence adaptatif : plus de temps pour les rounds difficiles
+        let referenceTime = 0;
+        for (let round = 1; round <= completedSequences; round++) {
+            referenceTime += round * 2.0; // 2s, 4s, 6s, 8s, 10s...
+        }
+        
+        if (totalTimeSeconds < referenceTime) {
+            // Bonus maximum = 20% du score de progression
+            const efficiencyRatio = Math.min(1.0, (referenceTime - totalTimeSeconds) / referenceTime);
+            efficiencyBonus = Math.round(progressionScore * 0.2 * efficiencyRatio);
+        }
+    }
+    
+    return progressionScore + efficiencyBonus;
+}
+
+// ✅ NOUVEAU : Mettre à jour tous les affichages (Score, Round, Time)
+function updateGameDisplay() {
+    // Calculer le score final en temps réel
+    const totalTimeSeconds = gameState.totalPlayerTime / 1000.0;
+    gameState.calculatedScore = calculateFinalScore(gameState.completedSequences, totalTimeSeconds);
+    
+    // Mettre à jour l'affichage
+    updateScore(gameState.calculatedScore);        // Score calculé (nouveau)
+    updateRound(gameState.completedSequences);     // Nombre de séquences (ancien score)
+    updatePlayerTime();                            // Temps individuel du joueur
+}
+
+// ✅ NOUVEAU : Fonctions de gestion du chronomètre individuel par joueur
+
+function startPlayerTimer() {
+    // Arrêter l'ancien timer s'il existe
+    stopPlayerTimer();
+    
+    // Démarrer un nouveau timer qui s'actualise toutes les 100ms
+    gameState.timerInterval = setInterval(() => {
+        if (gameState.gameActive && gameState.currentRoundStartTime > 0) {
+            updatePlayerTime();
+        }
+    }, 100);
+    
+    console.log(`⏱️ Individual timer started for ${controllerId}`);
+}
+
+function stopPlayerTimer() {
+    if (gameState.timerInterval) {
+        clearInterval(gameState.timerInterval);
+        gameState.timerInterval = null;
+        
+        // Cumuler le temps du round terminé
+        if (gameState.currentRoundStartTime > 0) {
+            const roundTime = Date.now() - gameState.currentRoundStartTime;
+            gameState.totalPlayerTime += roundTime;
+            gameState.currentRoundStartTime = 0;
+            console.log(`⏱️ Round completed in ${roundTime}ms. Total: ${gameState.totalPlayerTime}ms`);
+        }
+    }
+}
+
+function updatePlayerTime() {
+    const element = document.getElementById('gameTime');
+    if (element) {
+        let currentTotalTime = gameState.totalPlayerTime;
+        
+        // Ajouter le temps du round actuel s'il est en cours
+        if (gameState.currentRoundStartTime > 0) {
+            currentTotalTime += (Date.now() - gameState.currentRoundStartTime);
+        }
+        
+        const seconds = (currentTotalTime / 1000).toFixed(1);
+        element.textContent = `${seconds}s`;
+        
+        // ✅ NOUVEAU : Recalculer et afficher le score en temps réel
+        const totalTimeSeconds = currentTotalTime / 1000.0;
+        const newCalculatedScore = calculateFinalScore(gameState.completedSequences, totalTimeSeconds);
+        if (newCalculatedScore !== gameState.calculatedScore) {
+            gameState.calculatedScore = newCalculatedScore;
+            updateScore(gameState.calculatedScore);
+        }
+    }
 }
 
 function showMessage(message, type = 'success') {
@@ -700,12 +901,24 @@ window.testGame = {
     playSequence: (colors) => playColorSequence(colors || ['green', 'red', 'yellow', 'blue']),
     showGameInfo: showGameInfo,
     hideGameInfo: hideGameInfo,
-    updateScore: (score) => updateScore(score || 42),
+    updateScore: (score) => updateScore(score || 3),
+    updateRound: (round) => updateRound(round || 5),
     updateTime: (time) => updateTime(time || 1250),
+    updateGameDisplay: () => updateGameDisplay(),
     resetGame: resetGameState,
     toggleReady: toggleReadyState,
     gameState: gameState,
-    mqttStatus: () => mqttClient ? 'Connected' : 'Disconnected'
+    mqttStatus: () => mqttClient ? 'Connected' : 'Disconnected',
+    // ✅ NOUVEAU : Fonctions de test pour le chronomètre individuel
+    startTimer: () => startPlayerTimer(),
+    stopTimer: () => stopPlayerTimer(),
+    updatePlayerTime: () => updatePlayerTime(),
+    testSequence: (round) => {
+        handleSequenceReceived(['GREEN', 'RED'], round || 1, 10000);
+    },
+    completeSequence: () => {
+        handleInputFeedback('SEQUENCE_COMPLETED');
+    }
 };
 
 console.log('🎮 Controller.js standalone loaded successfully. Use window.testGame for testing.');

@@ -62,19 +62,31 @@ public class MqttService {
 
     public void handleControllerRegister(String controllerId, boolean register) {
         if (register) {
-            playerService.addControllers(controllerId);
-            controllers.add(controllerId);
-            registeredControllers.add(controllerId);
-            logger.info("🎮 {} has registered", controllerId);
-            checkAndStartGame();
-            // Envoyer confirmation d'enregistrement
+            // Éviter les doublons
+            if (!registeredControllers.contains(controllerId)) {
+                playerService.addControllers(controllerId);
+                controllers.add(controllerId);
+                registeredControllers.add(controllerId);
+                logger.info("🎮 {} has registered (total: {})", controllerId, registeredControllers.size());
+                checkAndStartGame();
+            } else {
+                logger.debug("🔄 {} already registered, confirming", controllerId);
+            }
+            // Toujours envoyer confirmation
             sendRegistrationConfirmation(controllerId, true);
             
         } else {
+            // Nettoyage complet
+            boolean wasRegistered = registeredControllers.contains(controllerId);
             playerService.removeControllers(controllerId);
             controllers.remove(controllerId);
             registeredControllers.remove(controllerId);
-            logger.info("{} has logged out", controllerId);
+            
+            if (wasRegistered) {
+                logger.info("🚪 {} has logged out (remaining: {})", controllerId, registeredControllers.size());
+            } else {
+                logger.debug("🚪 {} logout ignored (not registered)", controllerId);
+            }
             
             sendRegistrationConfirmation(controllerId, false);
         }
@@ -208,7 +220,7 @@ public class MqttService {
     /**
      * Envoie séquence aux contrôleurs actifs via topic global
      */
-    public void sendSequenceToControllers(List<Color> sequence, Set<String> activeControllers, int timeout) {
+    public void sendSequenceToControllers(List<Color> sequence, Set<String> activeControllers, int timeout, long cumulativeTime) {
         JsonArray sequenceArray = new JsonArray();
         for (Color color : sequence) {
             sequenceArray.add(color.toString());
@@ -218,12 +230,36 @@ public class MqttService {
             .put("sequence", sequenceArray)
             .put("round", gameService.getCurrentRound())
             .put("timeout", timeout)
+            .put("cumulativeTime", cumulativeTime)  // ✅ NOUVEAU : Temps cumulatif
             .put("timestamp", System.currentTimeMillis());
         
         // Publier sur le topic global game/sequence
         publishMessage(MqttTopics.GAME_SEQUENCE, message);
         
-        logger.info("📡 Sent sequence to {} controllers via global topic: {} (timeout: {}ms)", 
+        logger.info("📡 Sent sequence to {} controllers via global topic: {} (timeout: {}ms, cumulative: {}ms)", 
+            activeControllers.size(), sequence, timeout, cumulativeTime);
+    }
+    
+    /**
+     * ✅ NOUVEAU : Envoie séquence sans temps global - chaque joueur gère son propre timer
+     */
+    public void sendSequenceToControllersIndividual(List<Color> sequence, Set<String> activeControllers, int timeout) {
+        JsonArray sequenceArray = new JsonArray();
+        for (Color color : sequence) {
+            sequenceArray.add(color.toString());
+        }
+        
+        JsonObject message = new JsonObject()
+            .put("sequence", sequenceArray)
+            .put("round", gameService.getCurrentRound())
+            .put("timeout", timeout)
+            // ✅ PAS de cumulativeTime - chaque joueur gère son propre timer
+            .put("timestamp", System.currentTimeMillis());
+        
+        // Publier sur le topic global game/sequence
+        publishMessage(MqttTopics.GAME_SEQUENCE, message);
+        
+        logger.info("📡 Sent sequence to {} controllers (individual timers): {} (timeout: {}ms)", 
             activeControllers.size(), sequence, timeout);
     }
     
@@ -355,8 +391,15 @@ public class MqttService {
     /**
      * Méthode appelée par GameService pour envoyer la séquence
      */
-    public void notifySequenceToControllers(List<Color> sequence, Set<String> activeControllers, int timeout) {
-        sendSequenceToControllers(sequence, activeControllers, timeout);
+    public void notifySequenceToControllers(List<Color> sequence, Set<String> activeControllers, int timeout, long cumulativeTime) {
+        sendSequenceToControllers(sequence, activeControllers, timeout, cumulativeTime);
+    }
+    
+    /**
+     * ✅ NOUVEAU : Méthode pour envoyer séquence sans temps global (chaque joueur gère son timer)
+     */
+    public void notifySequenceToControllersWithoutTime(List<Color> sequence, Set<String> activeControllers, int timeout) {
+        sendSequenceToControllersIndividual(sequence, activeControllers, timeout);
     }
     
     /**
