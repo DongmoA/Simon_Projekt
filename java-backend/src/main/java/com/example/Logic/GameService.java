@@ -5,6 +5,8 @@ import org.slf4j.LoggerFactory;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import com.example.mqtt.MqttService;
@@ -29,6 +31,8 @@ public class GameService {
     // Configuration timeout
     private static final int BASE_TIMEOUT = 5000; // 5 secondes de base
     private static final int TIMEOUT_PER_COLOR = 5000; // 5 secondes par couleur
+    private ScheduledFuture<?> currentTimeoutTask;
+
     
     // État du jeu
     private GameState gameState;
@@ -144,15 +148,22 @@ public class GameService {
     /**
      * Démarre le timeout pour le round actuel
      */
-    private void startRoundTimeout() {
-        scheduler.schedule(() -> {
-            synchronized (this) {
-                handleRoundTimeout();
-            }
-        }, currentTimeout, TimeUnit.MILLISECONDS);
-        
-        logger.info("⏰ Timeout started for round {} - {}ms", currentRound, currentTimeout);
+ private void startRoundTimeout() {
+    // Annuler l'ancien timeout s'il existe
+    if (currentTimeoutTask != null && !currentTimeoutTask.isDone()) {
+        currentTimeoutTask.cancel(false);
     }
+
+    // Programmer le nouveau timeout
+    currentTimeoutTask = scheduler.schedule(() -> {
+        synchronized (this) {
+            handleRoundTimeout();
+        }
+    }, currentTimeout, TimeUnit.MILLISECONDS);
+
+    logger.info("⏰ Timeout started for round {} - {}ms", currentRound, currentTimeout);
+}
+
     
     /**
      * Gère le timeout du round - élimine les joueurs non complétés
@@ -332,38 +343,39 @@ public class GameService {
      * Finalise le round actuel
      */
     private void finishRound() {
-        if (!roundInProgress) {
-            return; // ✅ PROTECTION : Éviter double execution
-        }
-        
-        logger.info("🏁 Round {} completed", currentRound);
-        
-        // Calculer les résultats du round
-        List<String> survivors = new ArrayList<>(activeControllers);
-        
-        // Notifier les résultats
-        notifyRoundResults(currentRound, survivors);
-        
-        // ✅ MODIFICATION : Continuer même avec 1 joueur restant
-        if (activeControllers.size() >= 1) {
-            currentRound++;
-            roundInProgress = false; // ✅ Reset le flag
-            
-            logger.info("🔄 Continuing to round {} with {} remaining players: {}", 
-                currentRound, activeControllers.size(), activeControllers);
-            
-            // Délai avant le prochain round
-            scheduler.schedule(() -> {
-                synchronized (this) {
-                    sendSequence();
-                }
-            }, 3, TimeUnit.SECONDS);
-        } else {
-            // Plus personne n'est actif
-            finishGame();
-        }
+    if (!roundInProgress) {
+        return; // Protection contre double exécution
     }
-    
+
+    // ✅ Annuler le timeout prévu pour ce round
+    if (currentTimeoutTask != null && !currentTimeoutTask.isDone()) {
+        currentTimeoutTask.cancel(false);
+        logger.debug("⏹ Timeout cancelled for round {}", currentRound);
+    }
+
+    logger.info("🏁 Round {} completed", currentRound);
+
+    // Calcul des résultats...
+    List<String> survivors = new ArrayList<>(activeControllers);
+    notifyRoundResults(currentRound, survivors);
+
+    if (activeControllers.size() >= 1) {
+        currentRound++;
+        roundInProgress = false;
+
+        logger.info("🔄 Continuing to round {} with {} remaining players: {}",
+            currentRound, activeControllers.size(), activeControllers);
+
+        scheduler.schedule(() -> {
+            synchronized (this) {
+                sendSequence();
+            }
+        }, 3, TimeUnit.SECONDS);
+    } else {
+        finishGame();
+    }
+}
+
     /**
      * ✅ NOUVELLE MÉTHODE : Trouve le gagnant avec le meilleur score
      */
