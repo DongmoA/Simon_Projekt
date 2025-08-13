@@ -111,6 +111,12 @@ public class GameService {
     public boolean startGame(List<String> controllerIds) {
         gameLock.lock();
         try {
+            // ✅ NOUVEAU : Protection contre le double démarrage
+            if (gameState == GameState.PLAYING) {
+                logger.warn("⚠️ Game already in progress, ignoring start request");
+                return false;
+            }
+            
             if (controllerIds == null || controllerIds.size() < 2) {
                 logger.warn("⚠️ Not enough controllers to start game: {}", 
                     controllerIds != null ? controllerIds.size() : "null");
@@ -146,7 +152,7 @@ public class GameService {
             logger.info("⏱️ Game timer started at: {}", gameStartTime);
             
             // ✅ REMIS COMME AVANT : Envoyer la première séquence immédiatement
-            sendSequenceInternal();
+             sendSequenceInternal() ;
             
             return true;
         } finally {
@@ -175,6 +181,13 @@ public class GameService {
             return;
         }
         
+        if (roundInProgress) {
+            logger.warn("⚠️ Round already in progress, ignoring sequence generation");
+            return;
+        }
+        
+        // ✅ CORRIGÉ : Protection contre la génération multiple pour le MÊME round
+        // Permettre l'ajout de nouvelles couleurs à la séquence existante pour les rounds suivants
         if (roundInProgress) {
             logger.warn("⚠️ Round already in progress, ignoring sequence generation");
             return;
@@ -348,6 +361,12 @@ public class GameService {
      * Génère la séquence pour le round actuel
      */
     private void generateSequence() {
+        // ✅ FIX : Pour le round 1, s'assurer qu'on part d'une séquence vide
+        if (currentRound == 1 && !currentSequence.isEmpty()) {
+            logger.warn("⚠️ Sequence not empty for round 1, clearing it: {}", currentSequence);
+            currentSequence.clear();
+        }
+        
         // Ajouter une nouvelle couleur à la séquence
         Color newColor = Color.values()[random.nextInt(Color.values().length)];
         currentSequence.add(newColor);
@@ -623,6 +642,9 @@ public class GameService {
             currentRound++;
             totalRoundsPlayed = currentRound - 1;
             roundInProgress = false;
+            
+            // ✅ CORRIGÉ : NE PAS vider la séquence - elle doit s'accumuler pour le jeu Simon !
+            // currentSequence.clear(); // ❌ SUPPRIMÉ - casse la logique du jeu Simon
             
             // ✅ NOUVEAU : Réinitialiser l'état du temps pour la nouvelle séquence
             currentTimeState = TimeState.SEQUENCE_PLAYING;

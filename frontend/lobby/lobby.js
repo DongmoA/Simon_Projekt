@@ -3,7 +3,7 @@ let lobbyState = 'waiting'; // 'waiting' or 'playing'
 let currentEditingPlayer = null;
 let mqttClient = null; // Nouveau: client MQTT pour le lobby
 let pollingInterval = null; // ✅ NEW: Reference to polling to be able to stop it
-
+let isGameStarting = false; // ✅ NEW: Flag to check if the game has started
 // ✅ NEW: Backend configuration for name editing
 const CONFIG = {
     BACKEND_URL: '', // Sera rempli automatiquement
@@ -507,30 +507,43 @@ function setupEventListeners() {
     });
     
     document.getElementById('startGameBtn').addEventListener('click', function() {
+        // Protection contre les doubles clics
+        if (isGameStarting) {
+            console.log('🚫 Game already starting, ignoring duplicate click');
+            return;
+        }
+        
         console.log('🎮 Start Game button clicked!');
-        console.log('🎮 startGame function exists:', typeof startGame);
+        
+        // Désactiver le bouton immédiatement
+        this.disabled = true;
+        isGameStarting = true;
+        
+        // ✅ NOUVEAU : Désactiver aussi visuellement
+        this.textContent = 'Starting...';
+        this.style.opacity = '0.6';
+        
         if (typeof startGame === 'function') {
             console.log('🎮 Calling startGame function...');
             startGame();
         } else {
             console.error('❌ startGame function not found!');
             showMessage('Error: startGame function not available', 'error');
+            this.disabled = false;
+            this.textContent = 'Start Game';
+            this.style.opacity = '1';
+            isGameStarting = false;
         }
+        
+        // Réactiver après 5 secondes (plus long pour éviter les problèmes)
+        setTimeout(() => {
+            this.disabled = false;
+            this.textContent = 'Start Game';
+            this.style.opacity = '1';
+            isGameStarting = false;
+        }, 5000);
     });
     
-    // Méthode alternative au cas où l'événement ne fonctionne pas
-    const startGameBtn = document.getElementById('startGameBtn');
-    if (startGameBtn) {
-        startGameBtn.onclick = function() {
-            console.log('🎮 Start Game button clicked (onclick)!');
-            if (typeof startGame === 'function') {
-                startGame();
-            } else {
-                console.error('❌ startGame function not found (onclick)!');
-                showMessage('Error: startGame function not available', 'error');
-            }
-        };
-    }
     
     document.getElementById('backBtn').addEventListener('click', function() {
         console.log('Going back to login...');
@@ -1093,6 +1106,14 @@ async function startGame() {
 }
 
 async function startGameOnBackend() {
+    // ✅ NOUVEAU : Protection supplémentaire contre les appels multiples
+    if (window.gameStartRequestInProgress) {
+        console.log('🚫 Game start request already in progress, ignoring duplicate call');
+        return;
+    }
+    
+    window.gameStartRequestInProgress = true;
+    
     try {
         const response = await fetch('/api/game/start', {
             method: 'POST',
@@ -1119,6 +1140,9 @@ async function startGameOnBackend() {
     } catch (error) {
         console.error('Error starting game:', error);
         showMessage('Error starting game', 'error');
+    } finally {
+        // ✅ NOUVEAU : Réinitialiser le flag de protection
+        window.gameStartRequestInProgress = false;
     }
 }
 

@@ -26,8 +26,8 @@ const ERROR_MESSAGES = {
     PASSWORD_TOO_SHORT: 'Das Passwort muss mindestens 4 Zeichen lang sein',
     INVALID_EMAIL: 'Bitte geben Sie eine gültige E-Mail-Adresse ein',
     NETWORK_ERROR: 'Netzwerkfehler. Bitte versuchen Sie es später erneut',
-    SERVER_ERROR: 'Serverfehler. Bitte kontaktieren Sie den Support'
-};
+    SERVER_ERROR: 'Dieser Benutzername ist bereits vergeben'
+}
 
 // Messages de succès en allemand
 const SUCCESS_MESSAGES = {
